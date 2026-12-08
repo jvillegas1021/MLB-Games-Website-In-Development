@@ -250,7 +250,8 @@ process_team_batting_stats <- function(mlb_team_name,
       xwOBA,
       xSLG,
       xISO,
-      xBABIP
+      xBABIP,
+      update_date
     )
   
   return(final_team_batting_overall_stats_df)

@@ -1,15 +1,6 @@
 ##################### CALCULATE BATTING SCORES #################
 
-calculate_roster_batting_scores <- function(team_batting_df) {
-  team_batting_df = team_batting_df
-  # create blocks
-  
-  # 1. CORE DISCIPLINE 
-  block_discipline <- c('K%', 'BB%', 'BB/K', 'Z-Swing%', 'Chase%', 'Whiff%')
-  block_contact     <- c('GB%', 'FB%', 'LD%', 'GB/FB', 'HR/FB', 'IFFB%', 'Barrel%', 'HardHit%',
-                         'Z-Contact%', 'O-Contact%', 'Contact%', 'EV', 'LA')
-  block_expected   <- c('xwOBA', 'xBA', 'xSLG', 'xISO', 'xBABIP')
-  
+calculate_team_batting_scores <- function(team_batting_stats_df, team_batting_weights_rds) {
   
   # Create a master list of all tracking stats to clean in the next step
   all_stats_to_clean <- c(block_discipline, block_contact, block_expected)

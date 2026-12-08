@@ -1,11 +1,11 @@
-update_mlb_team_batting_stats_gameday <- function(game_date = as.Date(format(Sys.time(), tz = "America/New_York")),
+update_mlb_team_batting_overall_stats_gameday <- function(game_date = as.Date(format(Sys.time(), tz = "America/New_York")),
                                                   current_season = as.numeric(format(Sys.Date(), "%Y")),
                                                   sports_id = 1,
                                                   mlb_batting_roster_gameday_df = NULL,
                                                   mlb_teams = NULL) {
   
   
-  print(paste0("Processing ", game_date, ", ", current_season))
+  print(paste0("Processing ", game_date))
   
   if (is.null(mlb_batting_roster_gameday_df) || nrow(mlb_batting_roster_gameday_df) == 0) {
     mlb_batting_roster_gameday_df <- get_data_from_database('mlb_batting_rosters_gameday')
@@ -116,8 +116,8 @@ update_mlb_team_batting_stats_gameday <- function(game_date = as.Date(format(Sys
       complete_team_batting_df <- bind_rows(team_batting_df_list)
     }
     
-    processed_team_batting_df <- process_team_batting_stats(mlb_team_id,
-                                                            mlb_team_name,
+    processed_team_batting_df <- process_team_batting_stats(mlb_team_name,
+                                                            mlb_team_id,
                                                             mlb_team_abbv,
                                                             game_date,
                                                             complete_team_batting_df)
