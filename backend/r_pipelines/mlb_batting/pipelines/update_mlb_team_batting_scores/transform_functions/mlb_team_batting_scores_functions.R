@@ -2,83 +2,9 @@
 
 calculate_team_batting_scores <- function(team_batting_stats_df, team_batting_weights_rds) {
   
-  # Create a master list of all tracking stats to clean in the next step
-  all_stats_to_clean <- c(block_discipline, block_contact, block_expected)
-  
-  # 1. Combine all your block stats plus runs_scored into one master list
-  all_numeric_cols <- c(all_stats_to_clean, 'R')
-  
-  # 2. Force every stat column to be numeric (fixes character/factor text issues)
-  team_batting_df[all_numeric_cols] <- lapply(
-    team_batting_df[all_numeric_cols], 
-    function(x) as.numeric(as.character(x))
-  )
-  
-  # 3. Clean up NA values by replacing them with the league average for that stat
-  for (col in all_numeric_cols) {
-    if (any(is.na(team_batting_df[[col]]))) {
-      league_avg <- mean(team_batting_df[[col]], na.rm = TRUE)
-      
-      # If a stat is completely blank for some reason, default to 0
-      if (is.na(league_avg)) league_avg <- 0 
-      
-      team_batting_df[[col]][is.na(team_batting_df[[col]])] <- league_avg
-    }
-  }
-  
-  
-  # 1. Create a structured list linking each block to its specific stats
-  blocks_list <- list(
-    Discipline = block_discipline,
-    Contact   = block_contact,
-    Expected   = block_expected
-  )
-  
-  
-  # 2. Define a master vector of stats where LOWER values are better.
-  # Any stat NOT on this list will automatically be treated as "Positive/Higher is better".
-  negative_stats <- c(
-    'K%', 'Chase%', 'Whiff%', 'GB%', 'IFFB%', 'GB/FB')
-  
-  # 3. Initialize a clean data frame to hold all our final team scores
-  # We will start with just the team identifiers
-  final_team_scores_df <- team_batting_df %>% 
+  final_team_scores_df <- team_batting_stats_df %>% 
     select(team_id, team_full_name, team_abbreviation, game_date)
   
-  
-  
-  # Loop through each of the 7 skill blocks
-  for (block_name in names(blocks_list)) {
-    
-    # 1. Pull the specific stats for this current block
-    block_stats <- blocks_list[[block_name]]
-    
-    # 2. Extract and format the matrix safely
-    X_raw <- team_batting_df %>% select(all_of(block_stats))
-    X_mat <- data.matrix(X_raw)
-    
-    # Safety Check: If a column has 0 variance (all values are identical), 
-    # scaling it creates NaNs. We replace those NaNs with 0 to prevent glmnet from crashing.
-    X_scaled <- scale(X_mat)
-    X_scaled[is.na(X_scaled)] <- 0
-    
-    y_raw <- team_batting_df$R
-    y_scaled <- as.vector(scale(y_raw))
-    
-    # 3. Fit the Ridge Regression model for this block
-    ridge_model <- cv.glmnet(X_scaled, y_scaled, alpha = 0)
-    
-    # 4. Extract importance weights (coefficients) and normalize them to sum to 1.00
-    raw_coefficients <- as.vector(as.matrix(coef(ridge_model, s = "lambda.min")))[-1] 
-    
-    # Safety Check: If a coefficient is NaN due to zero variance, force it to 0
-    raw_coefficients[is.na(raw_coefficients)] <- 0
-    
-    # Ensure we don't divide by zero if all weights happen to be zero
-    sum_coefs <- sum(abs(raw_coefficients))
-    if (sum_coefs == 0) sum_coefs <- 1
-    
-    normalized_weights <- abs(raw_coefficients) / sum_coefs
     
     # 5. Build an internal matrix to store component points for each team
     team_component_points <- matrix(0, nrow = nrow(team_batting_df), ncol = length(block_stats))
