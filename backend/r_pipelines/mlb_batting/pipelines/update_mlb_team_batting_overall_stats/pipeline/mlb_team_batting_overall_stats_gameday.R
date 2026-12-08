@@ -128,43 +128,7 @@ update_mlb_team_batting_stats_gameday <- function(game_date = as.Date(format(Sys
   
   complete_team_batting_overall_stats <- bind_rows(mlb_team_batting_overall_stats_df_list)
   
+  write_df_to_sql_append(complete_team_batting_overall_stats, 'mlb_team_batting_overall_stats_gameday')
   
-}
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  #process data
-  mlb_teams_batting_df <- create_mlb_teams_batting_df(game_date,
-                                                      mlb_batting_roster_gameday_df,
-                                                      batter_stats_statcast_df,
-                                                      mlb_teams)
-  # load data
-  write_df_to_sql_append('mlb_team_batting_stats_gameday', mlb_teams_batting_df)
-  
-  print(paste0("Completed ", game_date, ", ", current_season))
+  print(paste0("Completed team overall batting stats for ", game_date))
 }

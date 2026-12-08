@@ -6,30 +6,39 @@ library(caret)
 library(baseballr)
 
 ################ CALCULATE BATTING SCORE WEIGHTS FOR STATS ##################
-fg_team_batting_df <- fg_team_batter(startseason = 2026, endseason = 2026)
+fg_team_batting_2023_df <- fg_team_batter(startseason = 2023, endseason = 2023)
+fg_team_batting_2024_df <- fg_team_batter(startseason = 2024, endseason = 2024)
+fg_team_batting_2025_df <- fg_team_batter(startseason = 2025, endseason = 2025)
+fg_team_batting_2026_df <- fg_team_batter(startseason = 2026, endseason = 2026)
+
+fg_team_batting_df <- bind_rows(fg_team_batting_2023_df, fg_team_batting_2024_df, fg_team_batting_2025_df,
+                                fg_team_batting_2026_df)
 
 cleaned_fg_team_batting_df <- fg_team_batting_df %>%
+  group_by(Season) %>%
   mutate(
-    TB   = `1B` + (2 * `2B`) + (3 * `3B`) + (4 * HR),
-    RC_A = H + BB - CS + HBP - GDP,
-    RC_B = TB + (0.26 * (BB - IBB + HBP)) + (0.52 * (SH + SF + SB)),
-    RC_C = AB + BB + HBP + SH + SF,
-    RC   = if_else(RC_C == 0, 0, (RC_A * RC_B) / RC_C),
+    TB       = `1B` + (2 * `2B`) + (3 * `3B`) + (4 * HR),
+    RC_A     = H + BB - CS + HBP - GDP,
+    RC_B     = TB + (0.26 * (BB - IBB + HBP)) + (0.52 * (SH + SF + SB)),
+    RC_C     = AB + BB + HBP + SH + SF,
+    RC       = if_else(RC_C == 0, 0, (RC_A * RC_B) / RC_C),
     `wRC/PA` = if_else(PA == 0, 0, wRC / PA),
-    lg_wSB = (sum(SB, na.rm = TRUE) * 0.200 + sum(CS, na.rm = TRUE) * (-0.410)) /
+    lg_wSB   = (sum(SB, na.rm = TRUE) * 0.200 + sum(CS, na.rm = TRUE) * (-0.412)) /
       sum(`1B` + BB + HBP - IBB, na.rm = TRUE),
-    wSB    = (SB * 0.200) + (CS * (-0.410)) - (lg_wSB * (`1B` + BB + HBP - IBB)),
-    xISO = xSLG - xAVG,
-    xBABIP = ((xAVG * AB) - HR) / (AB - HR - SO + SF),
+    wSB      = (SB * 0.200) + (CS * (-0.412)) - (lg_wSB * (`1B` + BB + HBP - IBB)),
+    xISO     = xSLG - xAVG,
+    xBABIP   = if_else((AB - HR - SO + SF) == 0, 0, ((xAVG * AB) - HR) / (AB - HR - SO + SF)),
+    `Whiff%` = 1 - Contact_pct
   ) %>%
+  ungroup() %>%
   select(
     `K%` = K_pct,
     `BB%` = BB_pct,
     `Chase%` = `O-Swing_pct`,
-    `Whiff%` = SwStr_pct,
+    `Whiff%`,
+    `SwStr%` = SwStr_pct,
     `Z-Swing%` = `Z-Swing_pct`,
     `F-Strike%` = `F-Strike_pct`,
-    `SwStr%` = SwStr_pct,
     `Zone%` = Zone_pct,
     `CStr%` = CStr_pct,
     `C+SwStr%` = `C+SwStr_pct`,
