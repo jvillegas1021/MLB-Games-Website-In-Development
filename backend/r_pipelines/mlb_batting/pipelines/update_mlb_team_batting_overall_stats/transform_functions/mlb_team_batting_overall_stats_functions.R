@@ -47,6 +47,7 @@ prepare_batter_stats_counts_df <- function(statsapi_df, statcast_df) {
            hits,
            hitByPitch,
            stolenBases,
+           caughtStealing,
            rbi,
            groundIntoDoublePlay,
            totalBases,
@@ -120,7 +121,7 @@ process_team_batting_stats <- function(mlb_team_name,
   league_woba <- 0.316
   wOBAScale <- 1.238
   R_PA_lg <- 0.118
-  lg_wSB <- -0.410
+  lg_wSB <- 0.003
   
   processed_batter_statcast_df <- team_batting_stats_df %>%
     mutate(
@@ -142,6 +143,9 @@ process_team_batting_stats <- function(mlb_team_name,
       woba_denom = as.numeric(sum(obp_denom_row, na.rm = TRUE)),
       sb       = as.numeric(sum(stolenBases, na.rm = TRUE)),
       cs       = as.numeric(sum(caughtStealing, na.rm = TRUE)),
+      sf       = as.numeric(sum(sacFlies, na.rm = TRUE)),
+      tb       = as.numeric(sum(totalBases, na.rm = TRUE)),
+      total_fly_balls = sum(fly_balls, na.rm = TRUE) + sum(pop_ups, na.rm = TRUE),
       
       # Control block
       `BB%`       = if_else(pa == 0, 0, bb / pa),
@@ -159,9 +163,9 @@ process_team_batting_stats <- function(mlb_team_name,
       `GB%`        = if_else(sum(batted_balls, na.rm = TRUE) == 0, 0, sum(ground_balls, na.rm = TRUE) / sum(batted_balls, na.rm = TRUE)),
       `FB%`        = if_else(sum(batted_balls, na.rm = TRUE) == 0, 0, sum(fly_balls, na.rm = TRUE) / sum(batted_balls, na.rm = TRUE)),
       `LD%`        = if_else(sum(batted_balls, na.rm = TRUE) == 0, 0, sum(line_drives, na.rm = TRUE) / sum(batted_balls, na.rm = TRUE)),
-      `GB/FB`      = if_else(sum(fly_balls, na.rm = TRUE) == 0, 0, sum(ground_balls, na.rm = TRUE) / sum(fly_balls, na.rm = TRUE)),
-      `HR/FB`      = if_else(sum(fly_balls, na.rm = TRUE) == 0, 0, hr / sum(fly_balls, na.rm = TRUE)),
-      `IFFB%`      = if_else(sum(fly_balls, na.rm = TRUE) == 0, 0, sum(pop_ups, na.rm = TRUE) / sum(fly_balls, na.rm = TRUE)),
+      `GB/FB`      = if_else(total_fly_balls == 0, 0, sum(ground_balls, na.rm = TRUE) / total_fly_balls),
+      `HR/FB`      = if_else(total_fly_balls == 0, 0, hr / total_fly_balls),
+      `IFFB%`      = if_else(total_fly_balls == 0, 0, sum(pop_ups, na.rm = TRUE) / total_fly_balls),
       `Barrel%`    = if_else(sum(batted_balls, na.rm = TRUE) == 0, 0, sum(barreled_balls, na.rm = TRUE) / sum(batted_balls, na.rm = TRUE)),
       `HardHit%`   = if_else(sum(batted_balls, na.rm = TRUE) == 0, 0, sum(hard_hits_balls, na.rm = TRUE) / sum(batted_balls, na.rm = TRUE)), 
       `Z-Contact%` = if_else(sum(swings_inside_zone, na.rm = TRUE) == 0, 0, sum(contacted_balls_inside_zone, na.rm = TRUE) / sum(swings_inside_zone, na.rm = TRUE)),
@@ -194,7 +198,7 @@ process_team_batting_stats <- function(mlb_team_name,
       `xBA`    = if_else(ab == 0, 0, sum(estimated_ba_using_speedangle_bip, na.rm = TRUE) / ab),
       `xwOBA`  = if_else(woba_denom == 0, 0, ((wBB * bb) + (wHBP * hbp) + sum(estimated_woba_using_speedangle_bip, na.rm = TRUE)) / woba_denom),
       `xSLG`   = if_else(ab == 0, 0, sum(estimated_slg_using_speedangle_bip, na.rm = TRUE) / ab),
-      `xISO`   = if_else(ab == 0, 0, sum(iso_value_bip, na.rm = TRUE) / ab),
+      `xISO`   = `xSLG` - `xBA`,
       `xBABIP` = if_else(sum(batted_balls, na.rm = TRUE) == 0, 0, sum(babip_value_bip, na.rm = TRUE) / sum(batted_balls, na.rm = TRUE)),
       
       .groups = "drop"

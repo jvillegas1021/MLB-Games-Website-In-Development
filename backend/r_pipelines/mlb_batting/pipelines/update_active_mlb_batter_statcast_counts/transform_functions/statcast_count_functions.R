@@ -27,8 +27,8 @@ process_batter_statcast_counts <- function(statcast_df) {
       babip_value = as.numeric(babip_value),
       
       
-      launch_speed_bip = if_else(!is.na(bb_type), launch_speed, NA_real_),
-      launch_angle_bip = if_else(!is.na(bb_type), launch_angle, NA_real_),
+      launch_speed_bip = if_else(!is.na(bb_type) & bb_type != "", launch_speed, NA_real_),
+      launch_angle_bip = if_else(!is.na(bb_type) & bb_type != "", launch_angle, NA_real_),
       ev = launch_speed_bip,
       la = launch_angle_bip,
       min_la = pmax(26 - (ev - 98), 8),
@@ -105,7 +105,7 @@ process_batter_statcast_counts <- function(statcast_df) {
       ev_sum = sum(ev, na.rm = TRUE),
       la_sum = sum(la, na.rm = TRUE),
       estimated_ba_using_speedangle_bip = sum(estimated_ba_using_speedangle, na.rm = TRUE),
-      estimated_woba_using_speedangle_bip = sum(estimated_woba_using_speedangle, na.rm = TRUE),
+      estimated_woba_using_speedangle_bip = sum(if_else(!is.na(bb_type) & bb_type != "", estimated_woba_using_speedangle, 0), na.rm = TRUE),
       iso_value_bip = sum(iso_value, na.rm = TRUE),
       estimated_slg_using_speedangle_bip = sum(estimated_slg_using_speedangle, na.rm = TRUE),
       babip_value_bip = sum(babip_value, na.rm = TRUE),
