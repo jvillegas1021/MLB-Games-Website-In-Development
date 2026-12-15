@@ -20,8 +20,6 @@ update_mlb_team_batting_overall_stats_gameday <- function(game_date = as.Date(fo
     mlb_teams <- mlb_teams
   }
   
-  historical_table_name <- paste0('team_batting_overall_stats_', current_season)
-  
   year_range <- seq(from = current_season, to = (current_season - 2))
   
   mlb_team_batting_stats_df_list <- c()

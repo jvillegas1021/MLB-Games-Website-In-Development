@@ -4,7 +4,7 @@ update_mlb_batting_rosters_gameday <- function(game_date = as.Date(format(Sys.ti
   baseball_sport_id <- 1
   roster_type_pulled <- 'gameday'
   
-  
+  print(paste0("Processing ", game_date))
   #extract mlb teams
   mlb_teams <- mlb_teams(season = current_season, sport_ids = baseball_sport_id)
   
