@@ -1,52 +1,28 @@
-mlb_team_batting_scores_pipeline <- function(game_date = as.Date(format(Sys.time(), tz = "America/New_York")),
-                                             current_season = as.numeric(format(Sys.Date(), "%Y")),
-                                             team_batting_database_df = NULL,
-                                             team_batting_fg_df = NULL) {
+update_mlb_team_batting_scores_gameday <- function(game_date = as.Date(format(Sys.time(), tz = "America/New_York")),
+                                                   team_batting_overall_stats_df = NULL,
+                                                   team_batting_weights_rds = NULL) {
   
-  current_gameday = game_date
-  # extract data and merge
-  if (is.null(team_batting_database_df) || nrow(team_batting_database_df) == 0) {
-    team_batting_database_df = get_data_from_database('mlb_team_batting_stats_gameday')
-  } else {
-    team_batting_database_df <- team_batting_database_df
+  current_gameday <- as.Date(game_date)
+  
+  if (is.null(team_batting_overall_stats_df) || nrow(team_batting_overall_stats_df) == 0) {
+    team_batting_overall_stats_df <- get_data_from_database("mlb_team_batting_overall_stats_gameday")
   }
   
-  if (is.null(team_batting_fg_df) || nrow(team_batting_fg_df) == 0) {
-    team_batting_fg_df = fg_team_batter(startseason = current_season, endseason = current_season)
-  } else {
-    team_batting_fg_df <- team_batting_fg_df
+  if (is.null(team_batting_weights_rds) || nrow(team_batting_weights_rds) == 0) {
+    team_batting_weights_rds <- readRDS("backend/r_pipelines/data_files/mlb_team_batting_weights.rds")
   }
   
-  team_batting_fg_df <- team_batting_fg_df %>%
-    select(
-      team_name_abb,
-      R
-    )
+  filtered_stats_df <- team_batting_overall_stats_df %>%
+    filter(as.Date(game_date) == current_gameday)
   
-  all_team_batting_df <- team_batting_database_df %>%
-    left_join(
-      team_batting_fg_df,
-      by=c('team_abbreviation' = 'team_name_abb')
-    ) %>%
-    filter(game_date == current_gameday)
+  if (nrow(filtered_stats_df) == 0) {
+    warning(paste("No team batting stats found for game_date:", current_gameday))
+    return(data.frame())
+  }
   
-  # transform data
-  final_team_scores_df = calculate_roster_batting_scores(all_team_batting_df)
+  final_team_batting_scores_df <- process_team_batting_scores_gameday(filtered_stats_df, team_batting_weights_rds)
   
-  # load data
-  write_df_to_sql_append('mlb_team_batting_scores_gameday', final_team_scores_df)
+  write_df_to_sql_append(final_team_batting_scores_df, 'mlb_team_batting_scores_gameday')
   
-} 
-
-
-
-
-
-
-
-
-
-
-
-
-
+  print(paste0("Completed team batting scores for ", game_date))
+}
