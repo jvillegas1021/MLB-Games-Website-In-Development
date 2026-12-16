@@ -5,6 +5,8 @@ library(glmnet)
 library(caret)
 library(baseballr)
 
+source("backend/r_pipelines/mlb_batting/pipelines/update_mlb_team_batting_scores/extract_functions/extract_data_from_database.r")
+
 ################ CALCULATE Pitcher SCORE WEIGHTS FOR STATS ##################
 fg_pitcher_2023_df <- fg_pitcher_leaders(startseason = 2023, endseason = 2023)
 fg_pitcher_2024_df <- fg_pitcher_leaders(startseason = 2024, endseason = 2024)
@@ -165,7 +167,7 @@ block_expected  <- c('xBA', 'xwOBA', 'xSLG', 'xISO', 'xBABIP')
 target_metric <- 'SIERA'
 
 # Create a master list of all tracking stats to clean in the next step
-all_stats_to_clean <- c(block_discipline, block_contact, block_prevention, block_results, block_expected)
+all_stats_to_clean <- c(block_control, block_contact, block_prevention, block_results, block_expected)
 
 # 1. Combine all your block stats plus runs_scored into one master list
 all_numeric_cols <- c(all_stats_to_clean, target_metric)
@@ -175,7 +177,7 @@ cleaned_fg_pitcher_df[all_numeric_cols] <- lapply(
   cleaned_fg_pitcher_df[all_numeric_cols], 
   function(x) as.numeric(as.character(x))
 )
-cleaned_fg_pitcher_df
+
 # 3. Clean up NA values by replacing them with the league average for that stat
 for (col in all_numeric_cols) {
   if (any(is.na(cleaned_fg_pitcher_df[[col]]))) {
@@ -191,20 +193,21 @@ for (col in all_numeric_cols) {
 
 # 1. Create a structured list linking each block to its specific stats
 blocks_list <- list(
-  Discipline = block_discipline,
+  Control = block_control,
   Contact   = block_contact,
-  Creation = block_creation,
+  Prevention = block_prevention,
   Results = block_results,
   Expected   = block_expected
 )
-
 
 # 2. Define a master vector of stats where LOWER values are better.
 # Any stat NOT on this list will automatically be treated as "Positive/Higher is better".
 # Define negative stats matching your exact 40 stat names
 negative_stats <- c(
-  "K%", "Chase%", "Whiff%", "SwStr%", "F-Strike%", 
-  "CStr%", "C+SwStr%", "GB%", "IFFB%", "GB/FB"
+  "BB%", "BB/9", "FB%", "LD%", "HR/FB", "Barrel%", "HardHit%",
+  "Z-Contact%", "O-Contact%", "Contact%", "EV", "LA", "H/9",
+  "HR/9", "ERA", "AVG", "WHIP", "BABIP", "FIP", "OBP", "SLG",
+  "OPS", "xBA", "xwOBA", "xSLG", "xISO", "xBABIP"
 )
 
 weights_list <- list()
@@ -219,7 +222,7 @@ for (block_name in names(blocks_list)) {
   X_scaled <- scale(X_mat)
   X_scaled[is.na(X_scaled)] <- 0
   
-  y_scaled <- as.vector(scale(cleaned_fg_pitcher_df$wRC_plus))
+  y_scaled <- as.vector(scale(cleaned_fg_pitcher_df$SIERA))
   
   # 3. Fit Ridge Regression
   ridge_model <- cv.glmnet(X_scaled, y_scaled, alpha = 0)
@@ -242,12 +245,16 @@ for (block_name in names(blocks_list)) {
 }
 
 # Combine all blocks into one master weights table
-batting_weights_df <- bind_rows(weights_list)
+pitching_weights_df <- bind_rows(weights_list)
 
-batting_weights_df <- batting_weights_df %>%
+pitching_weights_df <- pitching_weights_df %>%
   mutate(
     direction     = if_else(stat %in% negative_stats, -1, 1),
     signed_weight = weight * direction
+  ) %>%
+  arrange(
+    block, desc(weight)
   )
 
-saveRDS(batting_weights_df, "backend/r_pipelines/data_files/mlb_pitcher_weights.rds")
+saveRDS(pitching_weights_df, "backend/r_pipelines/data_files/mlb_pitcher_weights.rds")
+
