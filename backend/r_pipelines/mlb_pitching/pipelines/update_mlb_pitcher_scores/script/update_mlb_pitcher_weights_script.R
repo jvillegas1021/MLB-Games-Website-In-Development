@@ -5,11 +5,6 @@ library(glmnet)
 library(caret)
 library(baseballr)
 
-pitcher_df <- get_data_from_database("pitcher_overall_stats_2026")
-
-names(pitcher_df)
-
-?baseballr
 ################ CALCULATE Pitcher SCORE WEIGHTS FOR STATS ##################
 fg_pitcher_2023_df <- fg_pitcher_leaders(startseason = 2023, endseason = 2023)
 fg_pitcher_2024_df <- fg_pitcher_leaders(startseason = 2024, endseason = 2024)
@@ -19,43 +14,101 @@ fg_pitcher_2026_df <- fg_pitcher_leaders(startseason = 2026, endseason = 2026)
 fg_pitcher_df <- bind_rows(fg_pitcher_2023_df, fg_pitcher_2024_df, fg_pitcher_2025_df,
                                 fg_pitcher_2026_df)
 
-database_cols <- names(pitcher_df)
-fg_cols <- names(fg_pitcher_df)
+statsapi_2023_df <- get_data_from_database("pitcher_statsapi_counts_2023")
+statsapi_2024_df <- get_data_from_database("pitcher_statsapi_counts_2024")
+statsapi_2025_df <- get_data_from_database("pitcher_statsapi_counts_2025")
+statsapi_2026_df <- get_data_from_database("pitcher_statsapi_counts_2026")
 
-setdiff(database_cols, fg_cols)
-view(fg_pitcher_df)
+statsapi_pitcher_df <- bind_rows(statsapi_2023_df, statsapi_2024_df, statsapi_2025_df, statsapi_2026_df)
 
-database_cols
+statcast_2023_df <- get_data_from_database("pitcher_statcast_counts_2023")
+statcast_2024_df <- get_data_from_database("pitcher_statcast_counts_2024")
+statcast_2025_df <- get_data_from_database("pitcher_statcast_counts_2025")
+statcast_2026_df <- get_data_from_database("pitcher_statcast_counts_2026")
+
+statcast_pitcher_df <- bind_rows(statcast_2023_df, statcast_2024_df, statcast_2025_df, statcast_2026_df)
+
+cleaned_statcast_df <- statcast_pitcher_df %>%
+  select(
+    xMLBAMID,
+    season,
+    batted_balls,
+    estimated_ba_using_speedangle_bip,
+    estimated_woba_using_speedangle_bip,
+    estimated_slg_using_speedangle_bip,
+    iso_value_bip,
+    babip_value_bip
+  )
+
+cleaned_statsapi_df <- statsapi_pitcher_df %>%
+  select(
+    xMLBAMID,
+    player_name,
+    season,
+    totalBases,
+    sacFlies
+  )
+
+complete_stat_counts_pitcher_df <- cleaned_statsapi_df %>%
+  inner_join(
+    cleaned_statcast_df,
+    by = join_by(xMLBAMID, season)
+  )
 
 
+mean_tb <- round(mean(complete_stat_counts_pitcher_df$totalBases, na.rm = TRUE), 0)
+mean_sf <- round(mean(complete_stat_counts_pitcher_df$sacFlies, na.rm = TRUE), 0)
+mean_bb <- round(mean(complete_stat_counts_pitcher_df$batted_balls, na.rm = TRUE), 0)
+mean_xba <- round(mean(complete_stat_counts_pitcher_df$estimated_ba_using_speedangle_bip, na.rm = TRUE), 0)
+mean_xwoba <- round(mean(complete_stat_counts_pitcher_df$estimated_woba_using_speedangle_bip, na.rm = TRUE), 0)
+mean_xslg <- round(mean(complete_stat_counts_pitcher_df$estimated_slg_using_speedangle_bip, na.rm = TRUE), 0)
+mean_xiso <- round(mean(complete_stat_counts_pitcher_df$iso_value_bip, na.rm = TRUE), 0)
+mean_xbabip <- round(mean(complete_stat_counts_pitcher_df$babip_value_bip, na.rm = TRUE), 0)
 
 cleaned_fg_pitcher_df <- fg_pitcher_df %>%
-  group_by(Season) %>%
+  left_join(
+    complete_stat_counts_pitcher_df,
+    by = join_by(PlayerName == player_name, SeasonMax == season)
+  ) %>%
   mutate(
-    TB       = `1B` + (2 * `2B`) + (3 * `3B`) + (4 * HR),
-    RC_A     = H + BB - CS + HBP - GDP,
-    RC_B     = TB + (0.26 * (BB - IBB + HBP)) + (0.52 * (SH + SF + SB)),
-    RC_C     = AB + BB + HBP + SH + SF,
-    RC       = if_else(RC_C == 0, 0, (RC_A * RC_B) / RC_C),
-    `wRC/PA` = if_else(PA == 0, 0, wRC / PA),
-    lg_wSB   = (sum(SB, na.rm = TRUE) * 0.200 + sum(CS, na.rm = TRUE) * (-0.412)) /
-      sum(`1B` + BB + HBP - IBB, na.rm = TRUE),
-    wSB      = (SB * 0.200) + (CS * (-0.412)) - (lg_wSB * (`1B` + BB + HBP - IBB)),
-    xISO     = xSLG - xAVG,
-    xBABIP   = if_else((AB - HR - SO + SF) == 0, 0, ((xAVG * AB) - HR) / (AB - HR - SO + SF)),
-    `Whiff%` = 1 - Contact_pct
+    totalBases = replace_na(totalBases, mean_tb),
+    sacFlies = replace_na(sacFlies, mean_sf),
+    batted_balls = replace_na(totalBases, mean_bb),
+    estimated_ba_using_speedangle_bip = replace_na(estimated_ba_using_speedangle_bip, mean_xba),
+    estimated_woba_using_speedangle_bip = replace_na(estimated_woba_using_speedangle_bip, mean_xwoba),
+    estimated_slg_using_speedangle_bip = replace_na(estimated_slg_using_speedangle_bip, mean_xslg),
+    iso_value_bip = replace_na(iso_value_bip, mean_xiso),
+    babip_value_bip = replace_na(babip_value_bip, mean_xbabip)
+  ) %>%
+  group_by(PlayerName, SeasonMax) %>%
+  mutate(
+    obp_denom_row   = TBF + BB + HBP + sacFlies,
+    obp_num_row     = H + BB + HBP,
+    OBP = if_else(obp_denom_row == 0, 0, obp_num_row / obp_denom_row),
+    SLG = if_else(totalBases == 0, 0, totalBases/ TBF),
+    OPS = OBP + SLG,
+    `Whiff%` = 1 - Contact_pct,
+    `xBA`    = if_else(batted_balls == 0, 0, estimated_ba_using_speedangle_bip / batted_balls),
+    `xwOBA`  = if_else(batted_balls == 0, 0, estimated_woba_using_speedangle_bip / batted_balls),
+    `xSLG`   = if_else(batted_balls == 0, 0, estimated_slg_using_speedangle_bip / batted_balls),
+    `xISO`   = if_else(batted_balls == 0, 0, iso_value_bip / batted_balls),
+    `xBABIP` = if_else(batted_balls == 0, 0, babip_value_bip / batted_balls),
+    total_IP = sum(IP, na.rm= TRUE),
+    total_GS = sum(GS, na.rm = TRUE)
   ) %>%
   ungroup() %>%
   select(
-    `K%` = K_pct,
     `BB%` = BB_pct,
+    `K%` = K_pct,
+    `K/9` = K_9,
+    `BB/9` = BB_9,
+    `K-BB%` = `K-BB_pct`,
     `Chase%` = `O-Swing_pct`,
     `Whiff%`,
-    `SwStr%` = SwStr_pct,
-    `Z-Swing%` = `Z-Swing_pct`,
-    `F-Strike%` = `F-Strike_pct`,
     `Zone%` = Zone_pct,
+    `F-Strike%` = `F-Strike_pct`,
     `CStr%` = CStr_pct,
+    `SwStr%` = SwStr_pct,
     `C+SwStr%` = `C+SwStr_pct`,
     `GB%` = GB_pct,
     `FB%` = FB_pct,
@@ -70,38 +123,49 @@ cleaned_fg_pitcher_df <- fg_pitcher_df %>%
     `Contact%` = Contact_pct,
     EV = EV,
     LA = LA,
-    wOBA = wOBA,
-    wRAA = wRAA,
-    wRC = wRC,
-    `wRC/PA`,
-    RC,
-    wSB,
-    AVG = AVG,
-    OBP = OBP,
-    SLG = SLG,
-    OPS = OPS,
-    BABIP = BABIP,
-    ISO = ISO,
-    xBA = xAVG,
-    xwOBA = xwOBA,
-    xSLG = xSLG,
-    xISO = xISO,
-    xBABIP = xBABIP,
-    wRC_plus
+    `H/9` = `H_9`,
+    `HR/9` = `HR_9`,
+    ERA,
+    AVG,
+    WHIP,
+    BABIP,
+    `LOB%` = `LOB_pct`,
+    FIP,
+    OBP,
+    SLG,
+    OPS,
+    xBA,
+    xwOBA,
+    xSLG,
+    xISO,
+    xBABIP,
+    SIERA,
+    total_IP,
+    total_GS
+  ) %>%
+  filter(
+    total_IP > 75,
+    total_GS > 10
   )
 
 # 1. CORE DISCIPLINE 
-block_discipline <- c('K%', 'BB%', 'Z-Swing%', 'Chase%', 'Whiff%', 'Zone%', 'SwStr%', 'F-Strike%', 'CStr%', 'C+SwStr%')
-block_contact     <- c('GB%', 'FB%', 'LD%', 'GB/FB', 'HR/FB', 'IFFB%', 'Barrel%', 'HardHit%',
-                       'Z-Contact%', 'O-Contact%', 'Contact%', 'EV', 'LA')
-block_creation  <- c("wOBA", "wRAA", "wRC", "wRC/PA", "RC", "wSB")
-block_results <- c('AVG', 'OBP', 'SLG', 'OPS', 'ISO', 'BABIP')
-block_expected   <- c('xwOBA', 'xBA', 'xSLG', 'xISO', 'xBABIP')
+block_control   <- c('BB%', 'K%', 'K/9', 'BB/9', 'K-BB%', 'Chase%',
+                     'Zone%', 'F-Strike%', 'CStr%', 'SwStr%', 'C+SwStr%')
 
-target_metric <- 'wRC_plus'
+block_contact   <- c('GB%', 'FB%', 'LD%', 'GB/FB', 'HR/FB', 'IFFB%',
+                     'Barrel%', 'HardHit%', 'Z-Contact%', 'O-Contact%',
+                     'Contact%', 'EV', 'LA')
+
+block_prevention <- c('ERA', 'FIP', 'WHIP', 'H/9', 'HR/9', 'LOB%')
+
+block_results <- c('AVG', 'OBP', 'SLG', 'OPS', 'BABIP')
+
+block_expected  <- c('xBA', 'xwOBA', 'xSLG', 'xISO', 'xBABIP')
+
+target_metric <- 'SIERA'
 
 # Create a master list of all tracking stats to clean in the next step
-all_stats_to_clean <- c(block_discipline, block_contact, block_creation, block_results, block_expected)
+all_stats_to_clean <- c(block_discipline, block_contact, block_prevention, block_results, block_expected)
 
 # 1. Combine all your block stats plus runs_scored into one master list
 all_numeric_cols <- c(all_stats_to_clean, target_metric)
@@ -111,7 +175,7 @@ cleaned_fg_pitcher_df[all_numeric_cols] <- lapply(
   cleaned_fg_pitcher_df[all_numeric_cols], 
   function(x) as.numeric(as.character(x))
 )
-
+cleaned_fg_pitcher_df
 # 3. Clean up NA values by replacing them with the league average for that stat
 for (col in all_numeric_cols) {
   if (any(is.na(cleaned_fg_pitcher_df[[col]]))) {
