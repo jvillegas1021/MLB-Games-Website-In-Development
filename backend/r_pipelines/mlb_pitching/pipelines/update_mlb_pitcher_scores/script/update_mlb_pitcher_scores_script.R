@@ -11,5 +11,5 @@ source("backend/r_pipelines/mlb_pitching/pipelines/update_mlb_pitcher_scores/loa
 source("backend/r_pipelines/mlb_pitching/pipelines/update_mlb_pitcher_scores/pipeline/update_mlb_pitcher_scores.R")
 source("backend/r_pipelines/mlb_pitching/pipelines/update_mlb_pitcher_scores/transform_functions/pitcher_scoring_functions.r")
 
-mlb_pitcher_scores_pipeline()
+update_mlb_pitcher_scores_gameday()
 print(paste0("Updated pitcher scores for ", Sys.Date()))

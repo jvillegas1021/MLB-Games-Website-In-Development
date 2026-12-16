@@ -166,7 +166,6 @@ process_pitcher_statcast_stats <- function(statcast_df = NULL) {
       `GB%`        = if_else(sum(batted_balls) == 0, 0, sum(ground_balls) / sum(batted_balls)),
       `FB%`        = if_else(sum(batted_balls) == 0, 0, sum(fly_balls) / sum(batted_balls)),
       `LD%`        = if_else(sum(batted_balls) == 0, 0, sum(line_drives) / sum(batted_balls)),
-      `PU%`        = if_else(sum(batted_balls) == 0, 0, sum(pop_ups) / sum(batted_balls)),
       `GB/FB`      = if_else(sum(fly_balls) == 0, 0, sum(ground_balls) / sum(fly_balls)),
       `HR/FB`      = if_else(sum(fly_balls) == 0, 0, sum(home_runs) / sum(fly_balls)),
       `IFFB%`      = if_else(sum(fly_balls) == 0, 0, sum(pop_ups) / sum(fly_balls)),

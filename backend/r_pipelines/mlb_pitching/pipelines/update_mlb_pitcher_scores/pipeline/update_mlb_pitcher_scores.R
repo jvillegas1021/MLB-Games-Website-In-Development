@@ -1,40 +1,33 @@
-mlb_pitcher_scores_pipeline <- function(current_year = as.numeric(format(Sys.Date(), '%Y'))) {
+update_mlb_pitcher_scores_gameday <- function(game_date = as.Date(format(Sys.time(), tz = "America/New_York")),
+                                              pitcher_overall_stats_df = NULL,
+                                              pitcher_weights_rds = NULL) {
   
-  # extract data and merge
-  current_stats_table_name <- paste0('pitcher_overall_stats_', current_year)
+  current_gameday <- as.Date(game_date)
   
-  pitcher_database_df <- get_data_from_database(current_stats_table_name)
+  if (is.null(pitcher_overall_stats_df) || nrow(pitcher_overall_stats_df) == 0) {
+    pitcher_overall_stats_df <- get_data_from_database("pitcher_overall_stats_2026")
+  }
   
-  pitcher_fg_df <- fg_pitcher_leaders(startseason = current_year, endseason = current_year)
+  if (is.null(pitcher_weights_rds) || nrow(pitcher_weights_rds) == 0) {
+    pitcher_weights_rds <- readRDS("backend/r_pipelines/data_files/mlb_pitcher_weights.rds")
+  }
   
-  pitcher_fg_df <- pitcher_fg_df %>%
-    select(xMLBAMID, SIERA) %>%
-    mutate(xMLBAMID = as.character(xMLBAMID))
-  
-  complete_pitcher_stats <- pitcher_database_df %>%
-    left_join(
-      pitcher_fg_df,
-      by=('xMLBAMID'))
-  
-  complete_pitcher_stats <- assign_pitcher_role(complete_pitcher_stats)
-  # transform data
+  complete_pitcher_stats <- assign_pitcher_role(pitcher_overall_stats_df)
+
   starting_pitcher_df <- complete_pitcher_stats %>% filter(pitcher_role == 'starter')
   reliever_pitcher_df <- complete_pitcher_stats %>% filter(pitcher_role == 'reliever')
   hybrid_pitcher_df <- complete_pitcher_stats %>% filter(pitcher_role == 'hybrid')
-    
   
-  final_starter_scores_df = calculate_pitcher_scores(starting_pitcher_df)
-  final_reliever_scores_df = calculate_pitcher_scores(reliever_pitcher_df)
-  final_hyrbid_scores_df = calculate_pitcher_scores(hybrid_pitcher_df)
-    
+  final_starter_scores_df = process_pitcher_scores_gameday(current_gameday, starting_pitcher_df, pitcher_weights_rds)
+  final_reliever_scores_df = process_pitcher_scores_gameday(current_gameday, reliever_pitcher_df, pitcher_weights_rds)
+  final_hyrbid_scores_df = process_pitcher_scores_gameday(current_gameday, hybrid_pitcher_df, pitcher_weights_rds)
   
   final_pitcher_scores_df = bind_rows(final_starter_scores_df,
                                       final_reliever_scores_df,
                                       final_hyrbid_scores_df)
   
   
-  pitcher_scores_table_name <- paste0("mlb_pitcher_scores_", current_year)
-  write_df_to_sql_append(final_pitcher_scores_df, pitcher_scores_table_name)
+  write_df_to_sql_append(final_pitcher_scores_df, 'mlb_pitcher_scores_gameday')
   
-} 
-
+  print(paste0("Completed pitcher scores for ", current_gameday))
+}
