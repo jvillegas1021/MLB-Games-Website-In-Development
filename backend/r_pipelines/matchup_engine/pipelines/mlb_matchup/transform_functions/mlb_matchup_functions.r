@@ -95,38 +95,7 @@ create_matchup_df <- function(games_table) {
 
   return(matchup_df)
 }
-######################### ASSIGN ODDS TABLE ##############################
 
-assign_odds_and_win_probability_to_teams <- function(matchup_df, odds_df) {
-    
-    matchup_df <- matchup_df %>%
-      left_join(odds_df,
-              by=c('Game_ID' = 'game_id'),
-              relationship = 'one-to-one') %>%
-      mutate(
-        Home_Open_Win_Probability = if_else(
-          home_open_odds < 0,
-          round((abs(home_open_odds) / (abs(home_open_odds) + 100)) * 100, 2),
-          round((100 / (home_open_odds + 100)) * 100, 2)
-        ),
-        Home_Current_Win_Probability = if_else(
-          home_close_odds < 0,
-          round((abs(home_close_odds) / (abs(home_close_odds) + 100)) * 100, 2),
-          round((100 / (home_close_odds + 100)) * 100, 2)
-        ),
-        Away_Open_Win_Probability = if_else(
-          away_open_odds < 0,
-          round((abs(away_open_odds) / (abs(away_open_odds) + 100)) * 100, 2),
-          round((100 / (away_open_odds + 100)) * 100, 2)
-        ),
-        Away_Current_Win_Probability = if_else(
-          away_close_odds < 0,
-          round((abs(away_close_odds) / (abs(away_close_odds) + 100)) * 100, 2),
-          round((100 / (away_close_odds + 100)) * 100, 2)
-        )
-    )
-    return(matchup_df)
-    }
 
 
 ############################ Guard for NA starting Pitchers  ##############################
@@ -323,113 +292,121 @@ calculate_matchup_scores <- function(matchup_df) {
 
 ##################### CALCULATE WIN PROB AND PREDICTION #####################
 calculate_win_prob_prediction <- function(matchup_df,
-                                          probability_model) {
-    
-  matchup_df <- matchup_df %>%
-  mutate(
-      Win_Probability = round((predict(probability_model, newdata = matchup_df, type = "response") * 100), 2),
-      Win_Probability = if_else(Score_Difference < 0,
-                                100 - Win_Probability,
-                                Win_Probability)
-      )
+                                          xgb_win_probability_model) {
+  
+  win_prob_model <- xgb.load.raw(xgb_win_probability_model$model_raw)
+  
+  X_daily <- as.matrix(matchup_df[, model_bundle$feature_columns])
+  
+  raw_probs <- predict(win_prob_model, X_daily)
+  
+  matchup_with_prediction_df <- matchup_df %>%
+    mutate(
+      is_fully_hydrated         = coalesce(away_scoring_hydration & home_scoring_hydration, FALSE),
+      XGB_Win_Probability       = if_else(is_fully_hydrated, round(raw_probs * 100, 2), NA_real_),
+      Home_Team_Win_Probability = coalesce(XGB_Win_Probability, 50.0),
+      Away_Team_Win_Probability = coalesce(100.0 - XGB_Win_Probability, 50.0),
+      
+      Predicted_Winner = case_when(
+        !is_fully_hydrated                                    ~ "No Prediction",
+        Home_Team_Win_Probability > Away_Team_Win_Probability ~ Home_Team,
+        Home_Team_Win_Probability < Away_Team_Win_Probability ~ Away_Team,
+        TRUE                                                  ~ "No Prediction"
+      ),
+      
+      Predicted_Loser = case_when(
+        Predicted_Winner == Home_Team ~ Away_Team,
+        Predicted_Winner == Away_Team ~ Home_Team,
+        TRUE                          ~ "No Prediction"
+      ),
+      
+      Prediction_Status = if_else(is_fully_hydrated, "Full Prediction", "No Prediction")
+    )
+  
+  return(matchup_with_prediction_df)
+}
+
+######################### ASSIGN ODDS TABLE ##############################
+
+assign_odds_and_win_probability_to_teams <- function(matchup_df, odds_df) {
   
   matchup_df <- matchup_df %>%
+    left_join(odds_df,
+              by=c('Game_ID' = 'game_id'),
+              relationship = 'one-to-one') %>%
     mutate(
-      Win_Probability = if_else(
-      Probable_Pitchers == "No" | !Pitcher_Stats_Available,
-      NA_real_,
-      Win_Probability
+      Home_Open_Win_Probability = if_else(
+        home_open_odds < 0,
+        round((abs(home_open_odds) / (abs(home_open_odds) + 100)) * 100, 2),
+        round((100 / (home_open_odds + 100)) * 100, 2)
       ),
-      Predicted_Winner = if_else(
-          Probable_Pitchers == "No" | !Pitcher_Stats_Available,
-          "No Prediction",
-          Predicted_Winner
+      Home_Close_Win_Probability = if_else(
+        home_close_odds < 0,
+        round((abs(home_close_odds) / (abs(home_close_odds) + 100)) * 100, 2),
+        round((100 / (home_close_odds + 100)) * 100, 2)
       ),
-      Predicted_Loser = if_else(
-          Probable_Pitchers == "No" | !Pitcher_Stats_Available,
-          "No Prediction",
-          Predicted_Loser
+      Away_Open_Win_Probability = if_else(
+        away_open_odds < 0,
+        round((abs(away_open_odds) / (abs(away_open_odds) + 100)) * 100, 2),
+        round((100 / (away_open_odds + 100)) * 100, 2)
+      ),
+      Away_Close_Win_Probability = if_else(
+        away_close_odds < 0,
+        round((abs(away_close_odds) / (abs(away_close_odds) + 100)) * 100, 2),
+        round((100 / (away_close_odds + 100)) * 100, 2)
       )
     )
-      
-  matchup_df <- matchup_df %>%
-      mutate(
-          Prediction_Status = case_when(
-              Probable_Pitchers == "No" ~ "No Prediction",
-              !Pitcher_Stats_Available ~ "No Prediction",
-              Lineup_Hydration == "No" ~ "Not Hydrated Prediction",
-              TRUE ~ "Full Prediction"
-          )
-      )
-
   return(matchup_df)
-  }
+}
+
+
 ################## CALCULATE MODEL ODDS AND EDGE ################################
 calculate_model_odds_and_edge <- function(matchup_df) {
   
   matchup_df <- matchup_df %>%
     mutate(
-      
-      winner_win_prob = round(Win_Probability, 2),
-      loser_win_prob  = round(100 - winner_win_prob, 2),
-      
-      Home_Team_Model_Win_Probability = if_else(
-        Predicted_Winner == Home_Team, winner_win_prob, loser_win_prob
-      ),
-      Away_Team_Model_Win_Probability = if_else(
-        Predicted_Winner == Away_Team, winner_win_prob, loser_win_prob
-      ),
-
-    
-      # fair probabilities (0–1)
-      p_fair = winner_win_prob / 100,
-      q_fair = loser_win_prob  / 100,
-    
-      winner_odds_int = if_else(
-        p_fair > 0.5,
-        -(p_fair / (1 - p_fair)) * 100,          # favorite
-        ((1 - p_fair) / p_fair) * 100            # underdog (rare for "winner")
-      ),
-      loser_odds_int = if_else(
-        q_fair > 0.5,
-        -(q_fair / (1 - q_fair)) * 100,          # favorite (rare for "loser")
-        ((1 - q_fair) / q_fair) * 100            # underdog
-      ),
-
-      # assign numeric odds to teams
-      Home_Odds_Num = if_else(
-        Predicted_Winner == Home_Team,
-        winner_odds_int,
-        loser_odds_int
-      ),
-      Away_Odds_Num = if_else(
-        Predicted_Winner == Home_Team,
-        loser_odds_int,
-        winner_odds_int
-      ),
-      
-      # formatted odds for display
-      Home_Team_Model_Odds = if_else(
-        Home_Odds_Num < 0,
-        round(abs(Home_Odds_Num)) * (-1),
-        round(Home_Odds_Num) * 1
-      ),
-      Away_Team_Model_Odds = if_else(
-        Away_Odds_Num < 0,
-        round(abs(Away_Odds_Num)) * (-1),
-        round(Away_Odds_Num) * 1
-      ),
-      
-      
-      # compute edge using numeric odds
-      Home_Team_Open_Edge = round(Home_Team_Model_Win_Probability - Home_Open_Win_Probability, 2),
-      Home_Team_Current_Edge = round(Home_Team_Model_Win_Probability - Home_Current_Win_Probability, 2),
-      Away_Team_Open_Edge = round(Away_Team_Model_Win_Probability - Away_Open_Win_Probability, 2),
-      Away_Team_Current_Edge = round(Away_Team_Model_Win_Probability - Away_Current_Win_Probability, 2)
-
+      Home_Team_Model_Odds = round(case_when(
+        Prediction_Status == "No Prediction" ~ 100.0,
+        Home_Team_Win_Probability >= 50.0  ~ -(Home_Team_Win_Probability / (100 - Home_Team_Win_Probability)) * 100,
+        Home_Team_Win_Probability < 50.0   ~ ((100 - Home_Team_Win_Probability) / Home_Team_Win_Probability) * 100
+      )),
+      Away_Team_Model_Odds = round(case_when(
+        Prediction_Status == "No Prediction" ~ 100.0,
+        Away_Team_Win_Probability >= 50.0  ~ -(Away_Team_Win_Probability / (100 - Away_Team_Win_Probability)) * 100,
+        Away_Team_Win_Probability < 50.0   ~ ((100 - Away_Team_Win_Probability) / Away_Team_Win_Probability) * 100
+      )),
+      Home_Team_Open_Edge = round(case_when(
+        Prediction_Status == "No Prediction" ~ 0.0,
+        Prediction_Status == "Full Prediction" ~ Home_Team_Win_Probability - Home_Open_Win_Probability,
+      ), 4),
+      Home_Team_Close_Edge = round(case_when(
+        Prediction_Status == "No Prediction" ~ 0.0,
+        Prediction_Status == "Full Prediction" ~ Home_Team_Win_Probability - Home_Close_Win_Probability,
+      ), 4),
+      Away_Team_Open_Edge = round(case_when(
+        Prediction_Status == "No Prediction" ~ 0.0,
+        Prediction_Status == "Full Prediction" ~ Away_Team_Win_Probability - Away_Open_Win_Probability,
+      ), 4),
+      Away_Team_Close_Edge = round(case_when(
+        Prediction_Status == "No Prediction" ~ 0.0,
+        Prediction_Status == "Full Prediction" ~ Away_Team_Win_Probability - Away_Close_Win_Probability,
+      ), 4),
     )
   
   return(matchup_df)
+}
+
+##################### threshold utlity function ####################
+get_edge_threshold <- function(win_prob_pct) {
+  case_when(
+    is.na(win_prob_pct)  ~ NA_real_,
+    win_prob_pct >= 62.0 ~ 1.5,
+    win_prob_pct >= 58.0 ~ 2.0,
+    win_prob_pct >= 54.0 ~ 2.5,
+    win_prob_pct >= 50.0 ~ 4.5,
+    win_prob_pct >= 45.0 ~ 5.0,
+    TRUE             ~ NA_real_
+  )
 }
 ################## betting logic ##############################
 calculate_betting_logic <- function(matchup_df) {
@@ -437,64 +414,48 @@ calculate_betting_logic <- function(matchup_df) {
     mutate(
       
       Home_Team_Open_Edge    = as.numeric(replace_na(Home_Team_Open_Edge, 0)),
-      Home_Team_Current_Edge = as.numeric(replace_na(Home_Team_Current_Edge, 0)),
+      Home_Team_Close_Edge = as.numeric(replace_na(Home_Team_Close_Edge, 0)),
       Away_Team_Open_Edge    = as.numeric(replace_na(Away_Team_Open_Edge, 0)),
-      Away_Team_Current_Edge = as.numeric(replace_na(Away_Team_Current_Edge, 0)),
-
-      Favorite_Current = case_when(
-        home_close_odds < away_close_odds ~ Home_Team,
-        home_close_odds > away_close_odds ~ Away_Team,
-        TRUE ~ NA_character_
-      ),
-      Underdog_Current = case_when(
-        home_close_odds > away_close_odds ~ Home_Team,
-        home_close_odds < away_close_odds ~ Away_Team,
-        TRUE ~ NA_character_
-      ),
+      Away_Team_Close_Edge = as.numeric(replace_na(Away_Team_Close_Edge, 0)),
+      
+      Home_Team_Edge_Threshold = get_edge_threshold(Home_Team_Win_Probability),
+      Away_Team_Edge_Threshold = get_edge_threshold(Away_Team_Win_Probability),
+      
+      Place_Bet_Home_Open = is_fully_hydrated & !is.na(home_open_odds) &
+        coalesce(Home_Team_Open_Edge >= Home_Team_Edge_Threshold, FALSE),
+      
+      Place_Bet_Home_Close = is_fully_hydrated & !is.na(home_close_odds) &
+        coalesce(Home_Team_Close_Edge >= Home_Team_Edge_Threshold, FALSE),
+      
+      Place_Bet_Away_Open = is_fully_hydrated & !is.na(away_open_odds) &
+        coalesce(Away_Team_Open_Edge >= Away_Team_Edge_Threshold, FALSE),
+      
+      Place_Bet_Away_Close = is_fully_hydrated & !is.na(away_close_odds) &
+        coalesce(Away_Team_Close_Edge >= Away_Team_Edge_Threshold, FALSE),
       
       Favorite_Open = case_when(
         home_open_odds < away_open_odds ~ Home_Team,
         home_open_odds > away_open_odds ~ Away_Team,
+        home_open_odds == away_open_odds ~ "No Favorite",
+        TRUE ~ NA_character_
+      ),
+      Favorite_Close = case_when(
+        home_close_odds < away_close_odds ~ Home_Team,
+        home_close_odds > away_close_odds ~ Away_Team,
+        home_close_odds == away_close_odds ~ "No Favorite",
         TRUE ~ NA_character_
       ),
       Underdog_Open = case_when(
         home_open_odds > away_open_odds ~ Home_Team,
         home_open_odds < away_open_odds ~ Away_Team,
+        home_open_odds == away_open_odds ~ "No Underdog",
         TRUE ~ NA_character_
       ),
-      
-      Home_Tier_Threshold  = edge_from_prob(Home_Team_Model_Win_Probability),
-      Away_Tier_Threshold  = edge_from_prob(Away_Team_Model_Win_Probability),
-
-      Place_Bet_Home_Current = (
-        Home_Team_Model_Win_Probability >= 50 &
-          Home_Team_Model_Win_Probability < 62.5 &
-          Home_Team_Current_Edge > Home_Tier_Threshold
-      ),
-      
-      Place_Bet_Away_Current = (
-        Away_Team_Model_Win_Probability >= 50 &
-          Away_Team_Model_Win_Probability < 62.5 &
-          Away_Team_Current_Edge > Away_Tier_Threshold
-      ),
-      
-      
-      Place_Bet_Home_Open = (
-        Home_Team_Model_Win_Probability >= 50 &
-          Home_Team_Model_Win_Probability < 62.5 &
-          Home_Team_Open_Edge > Home_Tier_Threshold
-      ),
-      
-      Place_Bet_Away_Open = (
-        Away_Team_Model_Win_Probability >= 50 &
-          Away_Team_Model_Win_Probability < 62.5 &
-          Away_Team_Open_Edge > Away_Tier_Threshold
-      ),
-      
-      Bet_Team_Current = case_when(
-        Place_Bet_Home_Current ~ Home_Team,
-        Place_Bet_Away_Current ~ Away_Team,
-        TRUE ~ "No Bet"
+      Underdog_Close = case_when(
+        home_close_odds > away_close_odds ~ Home_Team,
+        home_close_odds < away_close_odds ~ Away_Team,
+        home_close_odds == away_close_odds ~ "No Underdog",
+        TRUE ~ NA_character_
       ),
       
       Bet_Team_Open = case_when(
@@ -502,153 +463,142 @@ calculate_betting_logic <- function(matchup_df) {
         Place_Bet_Away_Open ~ Away_Team,
         TRUE ~ "No Bet"
       ),
-      
-      
-
-      Bet_Team_Favorite_Underdog_Open = case_when(
-        Bet_Team_Open == Favorite_Open ~ "Favorite",
-        Bet_Team_Open == Underdog_Open ~ "Underdog",
-        Bet_Team_Open == "No Bet" ~ "No Bet",
-        TRUE ~ NA_character_
+      Bet_Team_Close = case_when(
+        Place_Bet_Home_Close ~ Home_Team,
+        Place_Bet_Away_Close ~ Away_Team,
+        TRUE ~ "No Bet"
       ),
       
-      Bet_Team_Favorite_Underdog_Current = case_when(
-        Bet_Team_Current == Favorite_Current ~ "Favorite",
-        Bet_Team_Current == Underdog_Current ~ "Underdog",
-        Bet_Team_Current == "No Bet" ~ "No Bet",
-        TRUE ~ NA_character_
+      Bet_Type_Open = case_when(
+        Bet_Team_Open == Favorite_Open ~ 'Favorite Bet',
+        Bet_Team_Open == Underdog_Open ~ 'Favorite Bet',
+        Bet_Team_Open == 'No Bet' ~ 'No Bet Type'
+      ),
+      Bet_Type_Close = case_when(
+        Bet_Team_Close == Favorite_Close ~ 'Favorite Bet',
+        Bet_Team_Close == Underdog_Close ~ 'Favorite Bet',
+        Bet_Team_Close == 'No Bet' ~ 'No Bet Type'
       )
     )
+    
   
   return(betting_df)
 }
-################## ROUND DISPLAY COLUMNS FOR MATCHUP #######################
-round_display_columns_for_matchup_df <- function(matchup_df) {
-    cols_to_round <- c('Home_Pitcher_ERA', 'Home_Team_Total_Score', 'Home_Pitcher_Score', 'Home_Batting_Score',
-    'Home_Pitching_Score', 'Home_Team_Split_Score', 'Home_Pitcher_vs_Away_Batting_Score',
-    'Home_Team_Record_Score', 'Home_Context_Score',
-    'Away_Pitcher_ERA', 'Away_Team_Total_Score', 'Away_Pitcher_Score', 'Away_Batting_Score',
-    'Away_Pitching_Score', 'Away_Team_Split_Score', 'Away_Pitcher_vs_Home_Batting_Score',
-    'Away_Team_Record_Score', 'Away_Context_Score')
 
-    # round display columns
-    matchup_df <- matchup_df %>%
-    mutate(
-      across(all_of(cols_to_round), ~ round(.x, 4))
-    )
-
-    return(matchup_df)
-    }
-
-############### ROUND DISPLAY COLUMNS FOR PITCHER DF #################
-round_display_columns_for_pitcher_df <- function(pitcher_df) {
-
-    # pitcher_data
-    pitcher_df$WHIP <- round(pitcher_df$WHIP, 2)
-    pitcher_df$`K%` <- round(pitcher_df$`K%` * 100, 2)
-    pitcher_df$`BB%` <- round(pitcher_df$`BB%` * 100, 2)
-
-    return(pitcher_df)
-}
 
 #################### FINAL DISPLAY MATCHUP DF (SELECT) ######################
 create_final_display_matchup_df <- function(matchup_df) {
-    matchup_df <- matchup_df %>%
-     rename(
-          Home_Team_Open_Odds = home_open_odds,
-          Home_Team_Current_Odds = home_close_odds,
-          Away_Team_Open_Odds = away_open_odds,
-          Away_Team_Current_Odds = away_close_odds,
-          Moneyline = details,
-          Over_Under = over_under
-          )
-     
+
     matchup_display_df <- matchup_df %>%
         select(
             Game_ID,
             Game_Date,
-            Game_Date_Time_Parsed,
+            Game_Date_Time = game_date_time,
             Game_Status,
             Game_Status_Code,
+            Game_In_Series,
             Game_Venue,
-            Park_Factor,
             Game_Time,
             Day_Night,
-            Over_Under,
-            Moneyline,
             Home_Team,
+            Home_Team_ID,
+            Home_Team_Score,
             Home_Team_Wins,
             Home_Team_Losses,
-            Home_Team_Open_Odds,
-            Home_Open_Win_Probability,
-            Home_Team_Current_Odds,
-            Home_Current_Win_Probability,
-            Home_Team_Model_Odds,
-            Home_Team_Model_Win_Probability,
-            Home_Team_Open_Edge,
-            Home_Team_Current_Edge,
             Home_Pitcher,
             Home_Pitcher_ID,
-            Home_Pitcher_Hand,
-            Home_Pitcher_Wins,
-            Home_Pitcher_Losses,
-            Home_Pitcher_ERA,
-            Home_Team_Batting_Lineup,
-            Home_Pitcher_Score,
-            Home_Batting_Score,
-            Home_Pitching_Score,
-            Home_Team_Split_Score,
-            Home_Pitcher_vs_Away_Batting_Score,
-            Home_Team_Record_Score,
-            Home_Context_Score,
             Away_Team,
+            Away_Team_ID,
+            Away_Team_Score,
             Away_Team_Wins,
             Away_Team_Losses,
-            Away_Team_Open_Odds,
-            Away_Open_Win_Probability,
-            Away_Team_Current_Odds,
-            Away_Current_Win_Probability,
-            Away_Team_Model_Odds,
-            Away_Team_Model_Win_Probability,
-            Away_Team_Open_Edge,
-            Away_Team_Current_Edge,
             Away_Pitcher,
             Away_Pitcher_ID,
-            Away_Pitcher_Hand,
-            Away_Pitcher_Wins,
-            Away_Pitcher_Losses,
-            Away_Pitcher_ERA,
-            Away_Team_Batting_Lineup,
-            Away_Pitcher_Score,
-            Away_Batting_Score,
-            Away_Pitching_Score,
-            Away_Team_Split_Score,
-            Away_Pitcher_vs_Home_Batting_Score,
-            Away_Team_Record_Score,
-            Away_Context_Score,
-            Home_Team_Total_Score,
-            Away_Team_Total_Score,
+            Away_Pitcher_Hydration,
+            Away_Pitcher_Control_Score,
+            Away_Pitcher_Contact_Score,
+            Away_Pitcher_Prevention_Score,
+            Away_Pitcher_Results_Score,
+            Away_Pitcher_Expected_Score,
+            Home_Pitcher_Hydration,
+            Home_Pitcher_Control_Score,
+            Home_Pitcher_Contact_Score,
+            Home_Pitcher_Prevention_Score,
+            Home_Pitcher_Results_Score,
+            Home_Pitcher_Expected_Score,
+            Away_Team_Batting_Hydration,
+            Away_Team_Batting_Discipline_Score,
+            Away_Team_Batting_Contact_Score,
+            Away_Team_Batting_Creation_Score,
+            Away_Team_Batting_Results_Score,
+            Away_Team_Batting_Expected_Score,
+            Home_Team_Batting_Hydration,
+            Home_Team_Batting_Discipline_Score,
+            Home_Team_Batting_Contact_Score,
+            Home_Team_Batting_Creation_Score,
+            Home_Team_Batting_Results_Score,
+            Home_Team_Batting_Expected_Score,
+            Away_Scoring_Hydration = away_scoring_hydration,
+            Home_Scoring_Hydration = home_scoring_hydration,
+            Away_Team_Discipline_Edge,
+            Away_Team_Contact_Edge,
+            Away_Team_Creation_Edge,
+            Away_Team_Results_Edge,
+            Away_Team_Expected_Edge,
+            Home_Team_Discipline_Edge,
+            Home_Team_Contact_Edge,
+            Home_Team_Creation_Edge,
+            Home_Team_Results_Edge,
+            Home_Team_Expected_Edge,
+            Net_Discipline_vs_Control,
+            Net_Contact_vs_Contact,
+            Net_Creation_vs_Prevention,
+            Net_Results_vs_Results,
+            Net_Expected_vs_Expected,
+            Fully_Hydrated = is_fully_hydrated,
+            XGB_Win_Probability,
+            Home_Team_Win_Probability,
+            Away_Team_Win_Probability,
             Predicted_Winner,
             Predicted_Loser,
-            Score_Difference,
-            Win_Probability,
-            Home_Lineup_Hydrated,
-            Away_Lineup_Hydrated,
             Prediction_Status,
-            Favorite_Current,
-            Favorite_Open,
-            Underdog_Current,
-            Underdog_Open,
+            Home_Team_Open_Odds = home_open_odds,
+            Home_Team_Close_Odds = home_close_odds,
+            Away_Team_Open_Odds = away_open_odds,
+            Away_Team_Close_Odds = away_close_odds,
+            Moneyline = details,
+            Over_Under = over_under,
+            Spread = spread,
+            Home_Open_Win_Probability,
+            Home_Close_Win_Probability,
+            Away_Open_Win_Probability,
+            Away_Close_Win_Probability,
+            Home_Team_Model_Odds,
+            Away_Team_Model_Odds,
+            Home_Team_Open_Edge,
+            Home_Team_Close_Edge,
+            Away_Team_Open_Edge,
+            Away_Team_Close_Edge,
+            Home_Team_Edge_Threshold,
+            Away_Team_Edge_Threshold,
             Place_Bet_Home_Open,
-            Place_Bet_Home_Current,
+            Place_Bet_Home_Close,
             Place_Bet_Away_Open,
-            Place_Bet_Away_Current,
+            Place_Bet_Away_Close,
+            Favorite_Open,
+            Favorite_Close,
+            Underdog_Open,
+            Underdog_Close,
             Bet_Team_Open,
-            Bet_Team_Current,
-            Bet_Team_Favorite_Underdog_Open, 
-            Bet_Team_Favorite_Underdog_Current
+            Bet_Team_Close,
+            Bet_Type_Open,
+            Bet_Type_Close
         ) %>%
-      mutate(update_date = Sys.time())
+      mutate(
+        Matchup_Card_Update_Time = format(Sys.time(), tz = "America/New_York", usetz = TRUE),
+        update_date = Sys.Date()
+        )
+
     return(matchup_display_df)
     }
 
@@ -687,89 +637,6 @@ create_active_matchup_df <- function(matchup_df, historical_matchup_df) {
   return(current_matchup_final_df)
   
 }
-#################### CHECK COLOR FOR SPLITS ###################
-check_color_for_platoon_splits <- function(platoon_splits, opposing_pitcher_hand) {
-
-    platoon_splits <- as.numeric(platoon_splits)[1]
-    opposing_pitcher_hand <- as.character(opposing_pitcher_hand)[1]
-
-    if (is.na(platoon_splits) || is.na(opposing_pitcher_hand)) {
-        return("black")
-    }
-
-    if ((platoon_splits >= 0 && opposing_pitcher_hand == "L") ||
-        (platoon_splits < 0  && opposing_pitcher_hand == "R")) {
-        return("green")
-    } else {
-        return("red")
-    }
-}
-
-
-################# CHECK COLOR FOR STAT HIGH###################
-check_color_for_stat_high <- function(stat_x, stat_y) {
-    if (stat_x > stat_y) {
-        return('green')
-    } else if (stat_x < stat_y) {
-        return('red')
-    } else return('black')
-}
-################ CHECK COLOR FOR STAT LOW ##################
-
-check_color_for_stat_low <- function(stat_x, stat_y) {
-    if (stat_x < stat_y) {
-        return('green')
-    } else if (stat_x > stat_y) {
-        return('red')
-    } else return('black')
-}
-
-################### CREATE MLB RESULTS DF ########################
-create_results_df <- function(games_table_df) {
-  
-  results_df <- games_table_df %>%
-    select(
-      gamePk,
-      officialDate,
-      status.detailedState,
-      seriesGameNumber,
-      venue.name,
-      gameDate,
-      dayNight,
-      teams.home.team.name,
-      teams.home.team.id,
-      teams.home.score,
-      teams.home.isWinner,
-      teams.away.team.name,
-      teams.away.team.id,
-      teams.away.score,
-      teams.away.isWinner
-    ) %>%
-    rename(
-      Game_ID = gamePk,
-      Game_Date = officialDate,
-      Game_Status = status.detailedState,
-      Game_In_Series = seriesGameNumber,
-      Game_Venue = venue.name,
-      Game_Time = gameDate,
-      Day_Night = dayNight,
-      Home_Team = teams.home.team.name,
-      Home_Team_ID = teams.home.team.id,
-      Home_Team_Runs = teams.home.score,
-      Home_Team_Is_Winner = teams.home.isWinner,
-      Away_Team = teams.away.team.name,
-      Away_Team_ID = teams.away.team.id,
-      Away_Team_Runs = teams.away.score,
-      Away_Team_Is_Winner = teams.away.isWinner
-    ) %>%
-    mutate(
-      Game_ID = as.character(Game_ID),
-      update_date = Sys.time()
-    )
-  
-  return(results_df)
-  
-}
 
 ################### CHECK VALID OR NEW GAME IDS FOR REULTS DF ################
 check_valid_results_df <- function(results_df, historical_results_df) {
@@ -787,244 +654,8 @@ check_valid_results_df <- function(results_df, historical_results_df) {
   
 }
 
-##################### create currated results df ########################
-create_curated_results_df <- function(mlb_games_results_df, historical_matchup_df) {
-  
-  mlb_games_results_df <- mlb_games_results_df %>%
-    select(
-      Game_ID,
-      Home_Team,
-      Home_Team_Runs,
-      Home_Team_Is_Winner,
-      Away_Team,
-      Away_Team_Runs,
-      Away_Team_Is_Winner)
-  
-  curated_results_df <- historical_matchup_df %>%
-    left_join(
-      mlb_games_results_df,
-      by=c('Game_ID', 'Home_Team', 'Away_Team'),
-      relationship='many-to-many'
-    ) %>%
-    mutate(
-      Winner = if_else(
-        Home_Team_Is_Winner == TRUE, Home_Team, Away_Team
-      ),
-      Correct_Prediction = if_else(
-        Predicted_Winner == Winner, TRUE, FALSE
-      )
-    ) %>%
-    drop_na(Correct_Prediction)
-  
-  return(curated_results_df)
-  
-}
-
-############## calcualte overall pick accuracy ###############
-calculate_overall_pick_accuracy <- function(curated_results_df, final_results_df) {
-  
-  total_overall_picks <- nrow(curated_results_df)
-  total_correct_picks <- sum(curated_results_df$Correct_Prediction)
-  
-  correct_pick_percentage <- round((total_correct_picks / total_overall_picks) * 100, 2)
-  
-  final_results_df$overall_picks <- total_overall_picks
-  final_results_df$overall_correct_picks <- total_correct_picks
-  final_results_df$overall_accuracy <- correct_pick_percentage
-  
-  return(final_results_df)
-}
-
-################ calculate betting accuracy picks ##############
-calculate_overall_betting_accuracy <- function(curated_results_df, final_results_df) {
-  betting_edge_df <- curated_results_df %>%
-    filter(
-      Place_Bet_Home_Current | Place_Bet_Away_Current
-    ) %>%
-    mutate(
-      Correct_Bet = if_else(
-        Bet_Team_Current == Winner, TRUE, FALSE
-      )
-    )
-  
-  total_bets_placed <- nrow(betting_edge_df)
-  total_correct_bets_placed <- sum(betting_edge_df$Correct_Bet)
-  
-  correct_bet_percentage <- round((total_correct_bets_placed / total_bets_placed) * 100, 2)
-  
-  final_results_df$bets_placed <- total_bets_placed
-  final_results_df$correct_bets_placed <- total_correct_bets_placed
-  final_results_df$betting_accuracy <- correct_bet_percentage
-  
-  return(final_results_df)
-}
 
 
-################## calculate underdog accuracy picks ###############
-calculate_underdog_accuracy <- function(curated_results_df, final_results_df) {
-  underdog_df <- curated_results_df %>%
-    drop_na(Underdog_Open) %>%  
-    filter(Predicted_Winner == Underdog_Open)   
-  
-  total_underdog_predictions <- nrow(underdog_df)
-  total_correct_underdog_predictions <- sum(underdog_df$Correct_Prediction)
-  
-  underdog_correct_prediction_percentage <- round(
-    (total_correct_underdog_predictions / total_underdog_predictions) * 100,
-    2
-  )
-  
-  final_results_df$underdog_predictions <- total_underdog_predictions
-  final_results_df$correct_underdog_predictions <- total_correct_underdog_predictions
-  final_results_df$underdog_accuracy <- underdog_correct_prediction_percentage
-  
-  return(final_results_df)
-}
-
-
-################### calculate win prob accuracy ##################
-calculate_win_probability_accuracy <- function(curated_results_df, final_results_df) {
-  
-  win_probability_df <- curated_results_df %>%
-    mutate(
-      WinProb_Bucket = case_when(
-        Win_Probability < 50 ~ "Win_Prob_Under_50",
-        Win_Probability >= 50 & Win_Probability < 55 ~ "Win_Prob_50_55",
-        Win_Probability >= 55 & Win_Probability < 60 ~ "Win_Prob_55_60",
-        Win_Probability >= 60 & Win_Probability < 65 ~ "Win_Prob_60_65",
-        Win_Probability >= 65 ~ "Win_Prob_65+"
-      )
-    )
-  
-  win_probabilty_bucket_df <- win_probability_df %>%
-    group_by(WinProb_Bucket) %>%
-    summarise(
-      total = n(),
-      correct = sum(Correct_Prediction),
-      accuracy = round(correct / total * 100, 2)
-    ) %>%
-    select(WinProb_Bucket, accuracy) %>% 
-    pivot_wider(
-      names_from = WinProb_Bucket,
-      values_from = accuracy
-    )
-  
-  final_results_df <- bind_cols(final_results_df, win_probabilty_bucket_df)
-  
-  return(final_results_df)
-  
-}
-  
-  
-  
-##################### CALCULATE TOTAL SCORES ###################
-calculate_total_scores_testing <- function(matchup_df) {
-  
-  matchup_df <- matchup_df %>%
-    mutate(
-      # HIGH importance 1
-      Home_Pitcher_Score = Home_Pitcher_Score * 0.6,
-      
-      Away_Pitcher_Score = Away_Pitcher_Score * 0.6,
-      
-      # MEDIUM importance .3 - .5
-      Home_Team_Split_Score = Home_Team_Split_Score * 0.1,
-      Home_Batting_Score = Home_Batting_Score * 0.4,
-      
-      Away_Team_Split_Score = Away_Team_Split_Score * 0.1,
-      Away_Batting_Score = Away_Batting_Score * 0.4,
-      
-      # LOW importance .2
-      
-      Home_Pitcher_vs_Away_Batting_Score = Home_Pitcher_vs_Away_Batting_Score * 0.15,
-      Home_Pitching_Score = Home_Pitching_Score * 0.0,
-      
-      Away_Pitcher_vs_Home_Batting_Score = Away_Pitcher_vs_Home_Batting_Score * 0.15,
-      Away_Pitching_Score = Away_Pitching_Score * 0.0,
-
-      
-      # LOW importance .1
-      Home_Team_Record_Score = Home_Team_Record_Score * 0.5,
-      
-      Away_Team_Record_Score = Away_Team_Record_Score * 0.5,
-      
-    )
-  
-  home_scoring_columns <- str_subset(names(matchup_df), '^Home_.*_Score$')
-  away_scoring_columns <- str_subset(names(matchup_df), '^Away_.*_Score$')
-  
-  matchup_df <- matchup_df %>%
-    mutate(
-      Home_Team_Total_Score = rowSums(across(all_of(home_scoring_columns)), na.rm = TRUE),
-      Away_Team_Total_Score = rowSums(across(all_of(away_scoring_columns)), na.rm = TRUE),
-      
-      Predicted_Winner = if_else(
-        Home_Team_Total_Score >= Away_Team_Total_Score, Home_Team, Away_Team
-      ),
-      Predicted_Loser = if_else(
-        Predicted_Winner == Home_Team, Away_Team, Home_Team
-      ),
-      
-      Score_Difference = round(Home_Team_Total_Score - Away_Team_Total_Score, 6)
-    )
-  
-  return(matchup_df)
-  
-}
-
-  
-  
-##################### CALCULATE WIN PROB AND PREDICTION #####################
-calculate_win_prob_prediction_testing <- function(matchup_df,
-                                          probability_model) {
-  
-  matchup_df <- matchup_df %>%
-    mutate(
-      Win_Probability = round((predict(probability_model, newdata = matchup_df, type = "response") * 100), 2),
-      Win_Probability = if_else(Score_Difference < 0,
-                                100 - Win_Probability,
-                                Win_Probability)
-    )
-  
-  return(matchup_df)
-}
-  
-  
-reduce_weighted_scores <- function(matchup_df) {
-  matchup_df <- matchup_df %>%
-    mutate(
-      Home_Pitcher_Score = Home_Pitcher_Score / 1.2,
-      Home_Batting_Score = Home_Batting_Score / 0.5,
-      Home_Pitching_Score = Home_Pitching_Score / 0.3,
-      Home_Context_Score = Home_Context_Score / 0.3,
-      Home_Team_Record_Score = Home_Team_Record_Score / 0.3,
-      Home_Pitcher_vs_Away_Batting_Score = Home_Pitcher_vs_Away_Batting_Score / 0.1,
-      Home_Team_Split_Score = Home_Team_Split_Score / 0.5,
-      Away_Pitcher_Score = Away_Pitcher_Score / 1.2,
-      Away_Batting_Score = Away_Batting_Score / 0.5,
-      Away_Pitching_Score = Away_Pitching_Score / 0.3,
-      Away_Context_Score = Away_Context_Score / 0.3,
-      Away_Team_Record_Score = Away_Team_Record_Score / 0.3,
-      Away_Pitcher_vs_Home_Batting_Score = Away_Pitcher_vs_Home_Batting_Score / 0.1,
-      Away_Team_Split_Score = Away_Team_Split_Score / 0.5
-    )
-  
-  return (matchup_df)
-} 
-
-edge_from_prob <- function(p) {
-  if_else(
-    p < 50 | p >= 62.5, Inf,
-    if_else(
-      p <= 55, 1.0,
-      1.0 + (p - 55) * (4.0 / 5.0)
-    )
-  )
-}
-
-
-
-  
   
   
   
