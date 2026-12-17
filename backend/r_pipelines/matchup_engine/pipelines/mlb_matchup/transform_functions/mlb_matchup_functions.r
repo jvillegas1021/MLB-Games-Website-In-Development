@@ -493,7 +493,6 @@ create_final_display_matchup_df <- function(matchup_df) {
         select(
             Game_ID,
             Game_Date,
-            Game_Date_Time = game_date_time,
             Game_Status,
             Game_Status_Code,
             Game_In_Series,
