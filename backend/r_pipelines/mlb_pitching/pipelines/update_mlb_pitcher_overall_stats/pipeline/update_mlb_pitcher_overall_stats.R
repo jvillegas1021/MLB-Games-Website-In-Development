@@ -1,4 +1,5 @@
-update_pitcher_overall_stats <- function(current_year = as.numeric(format(Sys.Date(), '%Y'))) {
+update_pitcher_overall_stats <- function(current_year = as.numeric(format(Sys.Date(), '%Y')),
+                                         game_day = as.Date(format(Sys.time(), tz = "America/New_York"))) {
   
   historical_table_name <- paste0('pitcher_overall_stats_', current_year)
   
@@ -43,7 +44,8 @@ update_pitcher_overall_stats <- function(current_year = as.numeric(format(Sys.Da
   
   pitcher_stat_counts_df <- bind_rows(pitcher_stats_counts_df_list)
   
-  processed_pitcher_stats_df <- process_pitcher_statcast_stats(pitcher_stat_counts_df)
+  processed_pitcher_stats_df <- process_pitcher_statcast_stats(pitcher_stat_counts_df,
+                                                               game_day)
   
   sample_sized_pitcher_stats_df <- process_pitcher_statcast_small_sample_size_pitchers(processed_pitcher_stats_df)
   

@@ -131,7 +131,8 @@ process_pitcher_statcast_decay <- function(statcast_df = NULL, multiplier = 5) {
     )
 }
 
-process_pitcher_statcast_stats <- function(statcast_df = NULL) {
+process_pitcher_statcast_stats <- function(statcast_df = NULL,
+                                           game_day = as.Date(format(Sys.time(), tz = "America/New_York"))) {
   processed_pitcher_statcast_df <- statcast_df %>%
     group_by(xMLBAMID, player_name) %>%
     mutate(
@@ -200,6 +201,7 @@ process_pitcher_statcast_stats <- function(statcast_df = NULL) {
       .groups = "drop"
     ) %>%
     mutate(
+      game_date = as.character(game_day),
       update_date = Sys.Date()
     )
   
