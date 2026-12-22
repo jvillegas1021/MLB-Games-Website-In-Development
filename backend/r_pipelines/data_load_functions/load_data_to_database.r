@@ -98,3 +98,4 @@ delete_statcast_rows_from_df <- function(table_name, date_range) {
   
   return(invisible(rows_affected))
 }
+

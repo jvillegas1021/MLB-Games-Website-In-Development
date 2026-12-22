@@ -1,9 +1,8 @@
 
 
 ###################### GET DATA FROM DATABASE ############################################################
-
 get_data_from_database <- function(table_name, statement = NULL) {
-
+  
   con <- dbConnect(
     RPostgres::Postgres(),
     host = Sys.getenv("DB_HOST"),
@@ -13,21 +12,23 @@ get_data_from_database <- function(table_name, statement = NULL) {
     port = as.integer(Sys.getenv("DB_PORT")),
     sslmode = Sys.getenv("DB_SSLMODE")
   )
-
+  
   if (is.null(statement)) {
-    statement <- paste0("SELECT *")
-  } else {
-    statement <- statement
+    statement <- "SELECT *"
   }
   
-  query <- paste0(statement, " FROM ", table_name)
+  table_exist <- dbExistsTable(con, table_name)
   
-  df <- dbGetQuery(con, query)                    
+  if (table_exist) {
+    print(paste0("Table '", table_name, "' does exist, extracting table."))
+    query <- paste0(statement, " FROM ", table_name)
+    df <- dbGetQuery(con, query)
+  } else {
+    print(paste0("Table '", table_name, "' does NOT exist, returning empty data frame."))
+    df <- data.frame()
+  }
   
   dbDisconnect(con)
   
   return(df)
 }
-
-
-

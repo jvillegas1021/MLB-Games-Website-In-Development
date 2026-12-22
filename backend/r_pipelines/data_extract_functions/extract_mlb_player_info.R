@@ -45,7 +45,8 @@ get_all_active_mlb_pitchers <- function() {
               primaryPosition.type == 'Two-Way Player'))
   
   cleaned_pitcher_df <- pitcher_df %>%
-    mutate(id = as.character(id)) %>%
+    mutate(id = as.character(id),
+           update_date = Sys.Date()) %>%
     select(id,
            fullName,
            primaryPosition.type,
@@ -53,10 +54,11 @@ get_all_active_mlb_pitchers <- function() {
            primaryPosition.code,
            primaryPosition.abbreviation,
            active,
-           isPlayer) %>%
+           isPlayer,
+           update_date) %>%
     rename(
       xMLBAMID = id,
-      batter_name = fullName,
+      pitcher_name = fullName,
       position_type = primaryPosition.type,
       position_name = primaryPosition.name,
       position_code = primaryPosition.code,
