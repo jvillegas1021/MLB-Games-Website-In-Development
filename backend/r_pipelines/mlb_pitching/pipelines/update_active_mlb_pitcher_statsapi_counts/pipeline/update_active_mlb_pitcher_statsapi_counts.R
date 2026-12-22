@@ -6,7 +6,11 @@ update_active_mlb_pitcher_statsapi_counts <- function(current_year = format(Sys.
   
   # update pitcher statsapi counts
   
-  active_pitcher_list <- active_mlb_pitchers_df$xMLBAMID
+  active_pitcher_list <- active_mlb_pitchers_df %>%
+    filter(
+      is_active
+    ) %>%
+    pull(xMLBAMID)
   
   active_pitcher_statsapi_counts_df_list <- list()
   
@@ -19,11 +23,15 @@ update_active_mlb_pitcher_statsapi_counts <- function(current_year = format(Sys.
   
   final_pitcher_statsapi_counts_df <- bind_rows(active_pitcher_statsapi_counts_df_list)
   
-  pitchers_to_update <- final_pitcher_statsapi_counts_df$xMLBAMID
-  
-  delete_pitcher_stats_from_df(historical_table_name, pitchers_to_update)
-  
-  write_df_to_sql_append(final_pitcher_statsapi_counts_df, historical_table_name)
+  if (nrow(final_pitcher_statsapi_counts_df) > 0) {
+    final_pitcher_statsapi_counts_df <- final_pitcher_statsapi_counts_df %>%
+      mutate(update_date = Sys.Date())
+    
+    pitchers_to_update <- unique(final_pitcher_statsapi_counts_df$xMLBAMID)
+    
+    delete_pitcher_stats_from_df(historical_table_name, pitchers_to_update)
+    write_df_to_sql_append(final_pitcher_statsapi_counts_df, historical_table_name)
+  }
   
 }
 

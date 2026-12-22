@@ -19,7 +19,8 @@ update_active_mlb_pitchers <- function(current_year = format(Sys.Date(), "%Y")) 
     
     execute_string <- sprintf(
       'UPDATE %s 
-   SET "is_active" = FALSE 
+   SET "is_active" = FALSE,
+        "update_date" = CURRENT_DATE
    WHERE "xMLBAMID" IN (%s);',
       table_name, prepared_in_active_pitcher_id_list
     )
@@ -44,7 +45,8 @@ update_active_mlb_pitchers <- function(current_year = format(Sys.Date(), "%Y")) 
     
     execute_string <- sprintf(
       'UPDATE %s 
-   SET "is_active" = TRUE 
+   SET "is_active" = TRUE,
+        "update_date" = CURRENT_DATE
    WHERE "xMLBAMID" IN (%s);',
       table_name, prepared_active_pitcher_id_list
     )

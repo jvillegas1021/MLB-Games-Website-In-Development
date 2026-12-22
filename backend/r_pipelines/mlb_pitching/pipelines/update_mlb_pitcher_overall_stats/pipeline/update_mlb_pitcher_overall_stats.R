@@ -15,6 +15,11 @@ update_pitcher_overall_stats <- function(current_year = as.numeric(format(Sys.Da
     pitcher_statsapi_df <- get_data_from_database(statsapi_table)
     pitcher_statcast_df <- get_data_from_database(statcast_table)
     
+    if (nrow(pitcher_statsapi_df) == 0 || nrow(pitcher_statcast_df) == 0) {
+      message("Skipping year ", year, " due to missing or empty data.")
+      next
+    }
+    
     pitcher_identifier_df <- create_pitcher_identifier_df(pitcher_statsapi_df, pitcher_statcast_df)
     
     prepared_pitcher_stat_counts_df <- prepare_pitcher_stats_counts_df(pitcher_statsapi_df, pitcher_statcast_df)
@@ -44,25 +49,40 @@ update_pitcher_overall_stats <- function(current_year = as.numeric(format(Sys.Da
   
   pitcher_stat_counts_df <- bind_rows(pitcher_stats_counts_df_list)
   
+  if (nrow(pitcher_stat_counts_df) == 0) {
+    message("No pitcher data available across any year in range; skipping update.")
+    return(invisible(NULL))
+  }
+  
   processed_pitcher_stats_df <- process_pitcher_statcast_stats(pitcher_stat_counts_df,
                                                                game_day)
   
   sample_sized_pitcher_stats_df <- process_pitcher_statcast_small_sample_size_pitchers(processed_pitcher_stats_df)
   
   
-  historical_pitcher_overall_stats_gameday_df <- get_data_from_database("mlb_pitcher_overall_stats_gameday")
+  con <- get_con()
+  table_exists <- dbExistsTable(con, historical_table_name)
   
-  if (is.na(historical_pitcher_overall_stats_gameday_df) || nrow(historical_pitcher_overall_stats_gameday_df) == 0){
+  if (table_exists) {
+    pitchers_to_update <- unique(sample_sized_pitcher_stats_df$xMLBAMID)
     
-    write_df_to_sql_append(sample_sized_pitcher_stats_df, historical_table_name)
-    
-  } else {
-    
-    pitchers_to_update <- sample_sized_pitcher_stats_df$xMLBAMID
-    
-    delete_pitcher_stats_from_df(historical_table_name, pitchers_to_update)
-    
-    write_df_to_sql_append(sample_sized_pitcher_stats_df, historical_table_name)
+    if (length(pitchers_to_update) > 0) {
+      prepared_ids <- paste0("'", pitchers_to_update, "'", collapse = ",")
+      
+      delete_query <- sprintf(
+        'DELETE FROM %s 
+         WHERE "game_date" = \'%s\' 
+           AND "xMLBAMID" IN (%s);',
+        historical_table_name, game_day, prepared_ids
+      )
+      
+      rows_deleted <- dbExecute(con, delete_query)
+      message("Deleted ", rows_deleted, " existing rows for ", game_day)
+    }
   }
-
+  
+  dbDisconnect(con)
+  
+  write_df_to_sql_append(sample_sized_pitcher_stats_df, historical_table_name)
+  
 }
