@@ -8,8 +8,8 @@ library(RPostgres)
 
 
 
-source("backend/r_pipelines/mlb_pitching/pipelines/update_active_mlb_pitchers/extract_functions/extract_active_mlb_pitchers.R")
-source("backend/r_pipelines/mlb_pitching/pipelines/update_active_mlb_pitchers/load_functions/load_data_to_database.r")
+source("backend/r_pipelines/data_extract_functions/extract_active_mlb_pitchers.R")
+source("backend/r_pipelines/data_load_functions/load_data_to_database.r")
 source("backend/r_pipelines/mlb_pitching/pipelines/update_active_mlb_pitchers/pipeline/update_active_mlb_pitchers.R")
 
 update_active_mlb_pitchers()
