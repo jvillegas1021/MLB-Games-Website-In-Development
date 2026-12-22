@@ -3,10 +3,12 @@ update_mlb_pitcher_scores_gameday <- function(game_date = as.Date(format(Sys.tim
                                               pitcher_weights_rds = NULL) {
   
   current_gameday <- as.Date(game_date)
+  pitcher_overall_stats_table_name <- "mlb_pitcher_overall_stats_gameday"
   scores_table_name <- "mlb_pitcher_scores_gameday"
   
+  
   if (is.null(pitcher_overall_stats_df) || nrow(pitcher_overall_stats_df) == 0) {
-    pitcher_overall_stats_df <- get_data_from_database("pitcher_overall_stats_2026")
+    pitcher_overall_stats_df <- get_data_from_database(pitcher_overall_stats_table_name)
   }
   
   if (nrow(pitcher_overall_stats_df) == 0) {
