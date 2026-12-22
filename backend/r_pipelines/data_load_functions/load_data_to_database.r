@@ -1,37 +1,23 @@
 write_df_to_sql_replace <- function(df, table_name) {
-    con <- dbConnect(
-        RPostgres::Postgres(),
-        host = Sys.getenv("DB_HOST"),
-        dbname = Sys.getenv("DB_NAME"),
-        user = Sys.getenv("DB_USER"),
-        password = Sys.getenv("DB_PASSWORD"),
-        port = as.integer(Sys.getenv("DB_PORT")),
-        sslmode = Sys.getenv("DB_SSLMODE")
-      )
+    
+  con <- get_con()
 
-    dbWriteTable(
-        conn = con,
-        name = table_name,
-        value = df,
-        overwrite = TRUE,   # ⭐ THIS REPLACES THE TABLE
-        row.names = FALSE
-      )
-    rows <- nrow(df)
-    print(paste("Successfully replaced", rows, "to the ", table_name, "."))
-    dbDisconnect(con)
+  dbWriteTable(
+      conn = con,
+      name = table_name,
+      value = df,
+      overwrite = TRUE,   # ⭐ THIS REPLACES THE TABLE
+      row.names = FALSE
+    )
+  rows <- nrow(df)
+  print(paste("Successfully replaced", rows, "to the ", table_name, "."))
+  dbDisconnect(con)
 }
 
 write_df_to_sql_append <- function(df, table_name) {
   df <- as.data.frame(df)
-  con <- dbConnect(
-    RPostgres::Postgres(),
-    host = Sys.getenv("DB_HOST"),
-    dbname = Sys.getenv("DB_NAME"),
-    user = Sys.getenv("DB_USER"),
-    password = Sys.getenv("DB_PASSWORD"),
-    port = as.integer(Sys.getenv("DB_PORT")),
-    sslmode = Sys.getenv("DB_SSLMODE")
-  )
+  
+  con <- get_con()
   
   dbWriteTable(
     conn = con,
@@ -48,15 +34,7 @@ write_df_to_sql_append <- function(df, table_name) {
 }
 
 delete_batter_stats_from_df <- function(table_name, batter_ids) {
-  con <- dbConnect(
-    RPostgres::Postgres(),
-    host = Sys.getenv("DB_HOST"),
-    dbname = Sys.getenv("DB_NAME"),
-    user = Sys.getenv("DB_USER"),
-    password = Sys.getenv("DB_PASSWORD"),
-    port = as.integer(Sys.getenv("DB_PORT")),
-    sslmode = Sys.getenv("DB_SSLMODE")
-  )
+  con <- get_con()
   
   quoted_batter_ids <- sprintf("'%s'", batter_ids)
   batter_id_string <- paste(quoted_batter_ids, collapse = ",")
@@ -77,15 +55,7 @@ delete_statcast_rows_from_df <- function(table_name, date_range) {
     return(invisible(0))
   }
   
-  con <- dbConnect(
-    RPostgres::Postgres(),
-    host = Sys.getenv("DB_HOST"),
-    dbname = Sys.getenv("DB_NAME"),
-    user = Sys.getenv("DB_USER"),
-    password = Sys.getenv("DB_PASSWORD"),
-    port = as.integer(Sys.getenv("DB_PORT")),
-    sslmode = Sys.getenv("DB_SSLMODE")
-  )
+  con <- get_con()
   
   on.exit(dbDisconnect(con), add = TRUE)
   
