@@ -1,7 +1,7 @@
 update_pitcher_overall_stats <- function(current_year = as.numeric(format(Sys.Date(), '%Y')),
                                          game_day = as.Date(format(Sys.time(), tz = "America/New_York"))) {
   
-  historical_table_name <- paste0('pitcher_overall_stats_', current_year)
+  historical_table_name <- 'mlb_pitcher_overall_stats_gameday'
   
   year_range <- seq(from = current_year, to = (current_year - 2))
   
@@ -49,10 +49,20 @@ update_pitcher_overall_stats <- function(current_year = as.numeric(format(Sys.Da
   
   sample_sized_pitcher_stats_df <- process_pitcher_statcast_small_sample_size_pitchers(processed_pitcher_stats_df)
   
-  pitchers_to_update <- sample_sized_pitcher_stats_df$xMLBAMID
   
-  delete_pitcher_stats_from_df(historical_table_name, pitchers_to_update)
+  historical_pitcher_overall_stats_gameday_df <- get_data_from_database("mlb_pitcher_overall_stats_gameday")
   
-  write_df_to_sql_append(sample_sized_pitcher_stats_df, historical_table_name)
+  if (is.na(historical_pitcher_overall_stats_gameday_df) || nrow(historical_pitcher_overall_stats_gameday_df) == 0){
+    
+    write_df_to_sql_append(sample_sized_pitcher_stats_df, historical_table_name)
+    
+  } else {
+    
+    pitchers_to_update <- sample_sized_pitcher_stats_df$xMLBAMID
+    
+    delete_pitcher_stats_from_df(historical_table_name, pitchers_to_update)
+    
+    write_df_to_sql_append(sample_sized_pitcher_stats_df, historical_table_name)
+  }
 
 }
