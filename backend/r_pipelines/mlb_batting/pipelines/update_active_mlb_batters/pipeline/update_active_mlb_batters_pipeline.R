@@ -22,7 +22,8 @@ update_active_mlb_batters <- function(current_year = format(Sys.Date(), "%Y")) {
       'UPDATE %s 
    SET "is_active" = FALSE,
         "update_date" = CURRENT_DATE
-   WHERE "xMLBAMID" IN (%s);',
+   WHERE "is_active" = TRUE 
+     AND "xMLBAMID" IN (%s);',
       table_name, prepared_in_active_batter_id_list
     )
     

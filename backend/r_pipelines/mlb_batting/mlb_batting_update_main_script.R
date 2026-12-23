@@ -4,6 +4,7 @@ scripts_to_run <- list(
   "Active MLB batters Update"  = "backend/r_pipelines/mlb_batting/pipelines/update_active_mlb_batters/script/update_active_mlb_batters_script.R",
   "batter StatsAPI Counts Update"  = "backend/r_pipelines/mlb_batting/pipelines/update_active_mlb_batter_statsapi_counts/script/update_active_mlb_batter_statsapi_counts_script.R",
   "batter Statcast Counts Update"  = "backend/r_pipelines/mlb_batting/pipelines/update_active_mlb_batter_statcast_counts/script/update_active_mlb_batter_statcast_counts_script.R",
+  "batter Roster Gameday Update"  = "backend/r_pipelines/mlb_batting/pipelines/update_mlb_team_batting_rosters_gameday/script/update_mlb_team_batting_rosters_gameday.R",
   "batter Overall Stats Update"  = "backend/r_pipelines/mlb_batting/pipelines/update_mlb_team_batting_overall_stats/script/update_mlb_team_batting_overall_stats_script.R",
   "batter Scores Update"  = "backend/r_pipelines/mlb_batting/pipelines/update_mlb_team_batting_scores/script/update_mlb_team_batting_scores_script.R"
 )
