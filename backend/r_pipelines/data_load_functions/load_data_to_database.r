@@ -33,16 +33,16 @@ write_df_to_sql_append <- function(df, table_name) {
   dbDisconnect(con)
 }
 
-delete_batter_stats_from_df <- function(table_name, batter_ids) {
+delete_player_stats_from_df <- function(table_name, player_ids) {
   con <- get_con()
   
-  quoted_batter_ids <- sprintf("'%s'", batter_ids)
-  batter_id_string <- paste(quoted_batter_ids, collapse = ",")
+  quoted_player_ids <- sprintf("'%s'", player_ids)
+  player_id_string <- paste(quoted_player_ids, collapse = ",")
   
-  query <- sprintf('DELETE FROM %s WHERE "xMLBAMID" IN (%s)', table_name, batter_id_string)
+  query <- sprintf('DELETE FROM %s WHERE "xMLBAMID" IN (%s)', table_name, player_id_string)
   
   rows_affected <- dbExecute(con, query)
-  print(paste("Successfully deleted", rows_affected, "batter record rows from database."))
+  print(paste("Successfully deleted", rows_affected, "player record rows from database."))
   
   # 4. Clean up connection channel
   dbDisconnect(con)

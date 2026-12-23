@@ -45,7 +45,7 @@ update_active_mlb_pitcher_statcast_counts <- function(current_year = format(Sys.
   if (!is.null(pitcher_statcast_counts_df) && nrow(pitcher_statcast_counts_df) > 0) {
     pitchers_to_update <- unique(pitcher_statcast_counts_df$xMLBAMID)
     
-    delete_pitcher_stats_from_df(historical_table_name, pitchers_to_update)
+    delete_player_stats_from_df(historical_table_name, pitchers_to_update)
     write_df_to_sql_append(pitcher_statcast_counts_df, historical_table_name)
     
     step_reached  <- "STEP 6: Complete"

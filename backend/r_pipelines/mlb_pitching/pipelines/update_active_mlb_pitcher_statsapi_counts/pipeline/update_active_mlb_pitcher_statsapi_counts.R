@@ -19,7 +19,7 @@ update_active_mlb_pitcher_statsapi_counts <- function(current_year = format(Sys.
   
   # 2
   step_reached  <- "STEP 2: Checking Required Pipelines"
-  required_pipelines <- 'update_mlb_active_pitchers'
+  required_pipelines <- 'update_active_mlb_pitchers'
   check_upstream_pipeline(required_pipelines,
                           run_date = run_date)
   
@@ -63,7 +63,7 @@ update_active_mlb_pitcher_statsapi_counts <- function(current_year = format(Sys.
   if (!is.null(final_pitcher_statsapi_counts_df) && nrow(final_pitcher_statsapi_counts_df) > 0) {
     pitchers_to_update <- unique(final_pitcher_statsapi_counts_df$xMLBAMID)
     
-    delete_pitcher_stats_from_df(historical_table_name, pitchers_to_update)
+    delete_player_stats_from_df(historical_table_name, pitchers_to_update)
     write_df_to_sql_append(final_pitcher_statsapi_counts_df, historical_table_name)
     
     step_reached  <- "STEP 6: Complete"

@@ -23,7 +23,7 @@ update_mlb_pitcher_scores_gameday <- function(game_date = as.Date(format(Sys.tim
   
   # 2
   step_reached <- "STEP 2: Checking Required Pipelines"
-  required_pipelines <- "update_pitcher_overall_stats"
+  required_pipelines <- "update_mlb_pitcher_overall_stats_gameday"
   check_upstream_pipeline(required_pipelines, run_date = current_gameday)
   
   # 3

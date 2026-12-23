@@ -98,7 +98,7 @@ prepare_pitcher_stats_counts_df <- function(statsapi_df, statcast_df) {
 process_pitcher_statcast_small_sample_size_pitchers <- function(statcast_df = NULL, threshold = 150) {
   
   static_cols <- c('xMLBAMID', 'player_name', 'season_count', 'total_games_started', 
-                   'total_games_pitched', 'total_plate_appearances', 'update_date')
+                   'total_games_pitched', 'total_plate_appearances', 'game_date', 'update_date')
   
   average_cols <- setdiff(names(statcast_df), static_cols)
   

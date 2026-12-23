@@ -2,7 +2,7 @@ update_pitcher_overall_stats <- function(current_year = as.numeric(format(Sys.Da
                                          game_day = as.Date(format(Sys.time(), tz = "America/New_York"))) {
   
   # 1
-  pipeline_name         <- "update_pitcher_overall_stats"
+  pipeline_name         <- "update_mlb_pitcher_overall_stats_gameday"
   status                <- "FAILED"
   step_reached          <- "STEP 1: Init"
   rows_affected         <- 0
