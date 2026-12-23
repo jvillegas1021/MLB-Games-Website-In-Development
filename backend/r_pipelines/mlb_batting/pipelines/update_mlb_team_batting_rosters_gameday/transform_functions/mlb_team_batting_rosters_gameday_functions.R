@@ -1,7 +1,8 @@
 create_mlb_batting_rosters_gameday <- function(mlb_team_df, current_season, game_date, roster_type_pulled) {
   
   if (nrow(mlb_team_df) == 0 || length(mlb_team_df) == 0) {
-    return(tibble()) 
+    df <- data.frame()
+    return(df) 
   }
   
   mlb_batting_rosters_list <- c()

@@ -51,6 +51,7 @@ update_mlb_pitcher_scores_gameday <- function(game_date = as.Date(format(Sys.tim
   
   # Guard 3: Clear existing scores for current_gameday before appending (safe for re-runs)
   con <- get_con()
+  on.exit(dbDisconnect(con), add = TRUE)
   if (dbExistsTable(con, scores_table_name)) {
     pitchers_to_update <- unique(final_pitcher_scores_df$xMLBAMID)
     if (length(pitchers_to_update) > 0) {
@@ -63,7 +64,6 @@ update_mlb_pitcher_scores_gameday <- function(game_date = as.Date(format(Sys.tim
       message("Deleted ", rows_deleted, " existing score rows for ", current_gameday)
     }
   }
-  dbDisconnect(con)
   
   write_df_to_sql_append(final_pitcher_scores_df, scores_table_name)
   

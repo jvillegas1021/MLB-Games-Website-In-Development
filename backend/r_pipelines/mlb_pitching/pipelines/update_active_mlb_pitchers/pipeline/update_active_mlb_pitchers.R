@@ -16,6 +16,7 @@ update_active_mlb_pitchers <- function(current_year = format(Sys.Date(), "%Y")) 
     prepared_in_active_pitcher_id_list <- paste0("'", in_active_pitcher_id_list, "'", collapse = ",")
     
     con <- get_con()
+    on.exit(dbDisconnect(con), add = TRUE)
     
     execute_string <- sprintf(
       'UPDATE %s 
@@ -28,7 +29,6 @@ update_active_mlb_pitchers <- function(current_year = format(Sys.Date(), "%Y")) 
     pitchers_affected <- dbExecute(con, execute_string)
     print(paste("Successfully updated ", pitchers_affected, " pitchers to in-active."))
     
-    dbDisconnect(con)
   } else{
     print(paste("Did not update any pitchers to in-active."))
   }
@@ -42,6 +42,7 @@ update_active_mlb_pitchers <- function(current_year = format(Sys.Date(), "%Y")) 
     prepared_active_pitcher_id_list <- paste0("'", active_pitcher_id_list, "'", collapse = ",")
     
     con <- get_con()
+    on.exit(dbDisconnect(con), add = TRUE)
     
     execute_string <- sprintf(
       'UPDATE %s 
@@ -54,7 +55,6 @@ update_active_mlb_pitchers <- function(current_year = format(Sys.Date(), "%Y")) 
     pitchers_affected <- dbExecute(con, execute_string)
     print(paste("Successfully updated ", pitchers_affected, " pitchers to active."))
     
-    dbDisconnect(con)
   } else{
     print(paste("Did not update any pitchers to active."))
   }

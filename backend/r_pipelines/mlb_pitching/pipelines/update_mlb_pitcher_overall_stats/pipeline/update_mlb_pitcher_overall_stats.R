@@ -61,6 +61,7 @@ update_pitcher_overall_stats <- function(current_year = as.numeric(format(Sys.Da
   
   
   con <- get_con()
+  on.exit(dbDisconnect(con), add = TRUE)
   table_exists <- dbExistsTable(con, historical_table_name)
   
   if (table_exists) {
@@ -80,8 +81,6 @@ update_pitcher_overall_stats <- function(current_year = as.numeric(format(Sys.Da
       message("Deleted ", rows_deleted, " existing rows for ", game_day)
     }
   }
-  
-  dbDisconnect(con)
   
   write_df_to_sql_append(sample_sized_pitcher_stats_df, historical_table_name)
   
