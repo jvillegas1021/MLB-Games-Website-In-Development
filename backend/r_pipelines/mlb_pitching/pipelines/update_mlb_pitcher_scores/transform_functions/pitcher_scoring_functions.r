@@ -1,13 +1,10 @@
 ##################### CALCULATE pitcher SCORES #################
 
-process_pitcher_scores_gameday <- function(game_date = as.Date(format(Sys.time(), tz = "America/New_York")),
-                                           pitcher_overall_stats_df,
+process_pitcher_scores_gameday <- function(pitcher_overall_stats_df,
                                            pitcher_weights_rds) {
   
-  current_gameday <- as.Date(game_date)
-  
   final_pitcher_scores_df <- pitcher_overall_stats_df %>%
-    select(xMLBAMID, player_name)
+    select(xMLBAMID, player_name, game_date)
   
   block_names <- unique(pitcher_weights_rds$block)
   
@@ -58,7 +55,6 @@ process_pitcher_scores_gameday <- function(game_date = as.Date(format(Sys.time()
   
   final_pitcher_scores_df <- final_pitcher_scores_df %>%
     mutate(
-      game_date = current_gameday,
       update_date = Sys.Date()
     )
   

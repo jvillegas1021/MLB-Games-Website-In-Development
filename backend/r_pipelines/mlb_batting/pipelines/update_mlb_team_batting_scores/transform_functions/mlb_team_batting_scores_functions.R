@@ -1,7 +1,7 @@
 ##################### CALCULATE BATTING SCORES #################
 
 process_team_batting_scores_gameday <- function(team_batting_overall_stats_df,
-                                                   team_batting_weights_rds) {
+                                                team_batting_weights_rds) {
   
   final_team_scores_df <- team_batting_overall_stats_df %>%
     select(team_name, team_id, team_abbv, game_date)
@@ -9,11 +9,11 @@ process_team_batting_scores_gameday <- function(team_batting_overall_stats_df,
   block_names <- unique(team_batting_weights_rds$block)
   
   for (block_name in block_names) {
-    block_weights <- cleaned_weights %>%
+    block_weights <- team_batting_weights_rds %>%
       filter(block == block_name)
     
     stat_list <- block_weights$stat
-    team_stat_points <- matrix(0, nrow = nrow(filtered_stats_df), ncol = length(stat_list))
+    team_stat_points <- matrix(0, nrow = nrow(team_batting_overall_stats_df), ncol = length(stat_list))
     
     for (i in seq_along(stat_list)) {
       stat_eval <- stat_list[i]

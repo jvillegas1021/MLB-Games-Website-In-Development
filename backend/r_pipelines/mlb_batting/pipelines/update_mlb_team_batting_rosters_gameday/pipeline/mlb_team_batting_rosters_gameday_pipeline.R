@@ -25,15 +25,15 @@ update_mlb_batting_rosters_gameday <- function(game_date = as.Date(format(Sys.ti
   
   # 2. Extract MLB teams
   step_reached <- "STEP 2: Extracting MLB teams"
-  mlb_teams <- tryCatch(
-    mlb_teams(season = current_season, sport_ids = baseball_sport_id),
+  mlb_teams_df <- tryCatch(
+    baseballr::mlb_teams(season = current_season, sport_ids = baseball_sport_id),
     error = function(e) {
       message("mlb_teams() API error: ", conditionMessage(e))
       NULL
     }
   )
   
-  if (is.null(mlb_teams) || !is.data.frame(mlb_teams) || nrow(mlb_teams) == 0) {
+  if (is.null(mlb_teams_df) || !is.data.frame(mlb_teams_df) || nrow(mlb_teams_df) == 0) {
     message("No MLB teams returned for ", current_season, "; skipping gameday roster update.")
     status <- "SKIPPED"
     return(invisible(NULL))
@@ -42,7 +42,7 @@ update_mlb_batting_rosters_gameday <- function(game_date = as.Date(format(Sys.ti
   # 3. Create gameday batting rosters
   step_reached <- "STEP 3: Creating gameday batting rosters"
   mlb_batting_roster_final <- create_mlb_batting_rosters_gameday(
-    mlb_teams, current_season, current_gameday, roster_type_pulled
+    mlb_teams_df, current_season, current_gameday, roster_type_pulled
   )
   
   if (is.null(mlb_batting_roster_final) || nrow(mlb_batting_roster_final) == 0) {
@@ -61,7 +61,7 @@ update_mlb_batting_rosters_gameday <- function(game_date = as.Date(format(Sys.ti
     if (length(batting_teams_to_update) > 0) {
       prepared_teams <- paste0("'", batting_teams_to_update, "'", collapse = ",")
       delete_query <- sprintf(
-        'DELETE FROM %s WHERE "game_date" = \'%s\' AND "team_id" IN (%s);',
+        'DELETE FROM %s WHERE "roster_date" = \'%s\' AND "team_id" IN (%s);',
         table_name, current_gameday, prepared_teams
       )
       rows_deleted <- dbExecute(con, delete_query)
