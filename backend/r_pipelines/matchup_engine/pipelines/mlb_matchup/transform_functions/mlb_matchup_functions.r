@@ -102,8 +102,8 @@ create_matchup_df <- function(games_table) {
 no_starting_pitchers_guard <- function(matchup_df) {
     matchup_df <- matchup_df %>%
         mutate(
-          Home_Pitcher_Hydration = if_else(is.na(Home_Pitcher_ID), FALSE, TRUE),
-          Away_Pitcher_Hydration = if_else(is.na(Away_Pitcher_ID), FALSE, TRUE),
+          Home_Pitcher_Announced = if_else(is.na(Home_Pitcher_ID), FALSE, TRUE),
+          Away_Pitcher_Announced = if_else(is.na(Away_Pitcher_ID), FALSE, TRUE),
           
           Home_Pitcher = if_else(
               is.na(Home_Pitcher_ID), paste0(Home_Team, '-Pitcher'), Home_Pitcher
@@ -125,44 +125,68 @@ no_starting_pitchers_guard <- function(matchup_df) {
 ########################### ASSIGN STARTING PITCHER SCORES ###########################
 assign_starting_pitcher_scores <- function(matchup_df, pitcher_scores_df) {
   
+  score_cols <- c(
+    "discipline_score",
+    "contact_score",
+    "prevention_score",
+    "results_score",
+    "expected_score"
+  )
+  
   away_pitcher_scores_df <- matchup_df %>%
-    select(Away_Pitcher_ID) %>%
+    select(Game_ID,
+           Away_Pitcher_ID,
+           Game_Date) %>%
     left_join(
       pitcher_scores_df,
-      by = join_by(Away_Pitcher_ID == xMLBAMID)
+      by = join_by(Away_Pitcher_ID == xMLBAMID,
+                   Game_Date == game_date)
+    ) %>%
+    mutate(
+      Away_Pitcher_Hydration = !if_any(all_of(score_cols), is.na)
     ) %>%
     select(
+      Game_ID,
       Away_Pitcher_ID,
       Away_Pitcher_Control_Score = control_score,
       Away_Pitcher_Contact_Score = contact_score,
       Away_Pitcher_Prevention_Score = prevention_score,
       Away_Pitcher_Results_Score = results_score,
-      Away_Pitcher_Expected_Score = expected_score
+      Away_Pitcher_Expected_Score = expected_score,
+      Away_Pitcher_Hydration
     )
   
   home_pitcher_scores_df <- matchup_df %>%
-    select(Home_Pitcher_ID) %>%
+    select(Game_ID,
+           Home_Pitcher_ID,
+           Game_Date) %>%
     left_join(
       pitcher_scores_df,
-      by = join_by(Home_Pitcher_ID == xMLBAMID)
+      by = join_by(Home_Pitcher_ID == xMLBAMID,
+                   Game_Date == game_date)
+    ) %>%
+    mutate(
+      Home_Pitcher_Hydration = !if_any(all_of(score_cols), is.na)
     ) %>%
     select(
+      Game_ID,
       Home_Pitcher_ID,
       Home_Pitcher_Control_Score = control_score,
       Home_Pitcher_Contact_Score = contact_score,
       Home_Pitcher_Prevention_Score = prevention_score,
       Home_Pitcher_Results_Score = results_score,
-      Home_Pitcher_Expected_Score = expected_score
+      Home_Pitcher_Expected_Score = expected_score,
+      Home_Pitcher_Hydration
     )
 
   matchup_with_pitcher_scores_df <- matchup_df %>%
     left_join(
       away_pitcher_scores_df,
-      by = join_by(Away_Pitcher_ID)
+      by = join_by(Game_ID, Away_Pitcher_ID)
     ) %>%
     left_join(
       home_pitcher_scores_df,
-      by = join_by(Home_Pitcher_ID)
+      by = join_by(Game_ID, Home_Pitcher_ID)
     )
     
   return(matchup_with_pitcher_scores_df)
@@ -513,12 +537,14 @@ create_final_display_matchup_df <- function(matchup_df) {
             Away_Team_Losses,
             Away_Pitcher,
             Away_Pitcher_ID,
+            Away_Pitcher_Announced,
             Away_Pitcher_Hydration,
             Away_Pitcher_Control_Score,
             Away_Pitcher_Contact_Score,
             Away_Pitcher_Prevention_Score,
             Away_Pitcher_Results_Score,
             Away_Pitcher_Expected_Score,
+            Home_Pitcher_Announced,
             Home_Pitcher_Hydration,
             Home_Pitcher_Control_Score,
             Home_Pitcher_Contact_Score,
