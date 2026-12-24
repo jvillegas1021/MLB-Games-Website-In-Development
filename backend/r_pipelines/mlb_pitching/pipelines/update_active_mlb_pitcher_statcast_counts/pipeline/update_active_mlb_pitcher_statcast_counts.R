@@ -22,7 +22,7 @@ update_active_mlb_pitcher_statcast_counts <- function(current_year = format(Sys.
   
   # 2
   step_reached <- "STEP 2: Checking Required Pipelines"
-  required_pipelines <- "active_mlb_pitchers"
+  required_pipelines <- "update_active_mlb_pitchers"
   check_upstream_pipeline(required_pipelines, run_date = run_date)
   
   # 3

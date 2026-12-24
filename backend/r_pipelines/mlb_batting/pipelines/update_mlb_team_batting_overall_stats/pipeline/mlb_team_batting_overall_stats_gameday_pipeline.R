@@ -4,19 +4,48 @@ update_mlb_team_batting_overall_stats_gameday <- function(game_date = as.Date(fo
                                                           mlb_batting_roster_gameday_df = NULL,
                                                           mlb_teams = NULL) {
   
-  print(paste0("Processing ", game_date))
-  current_season <- as.numeric(substr(game_date, 1, 4))
+  # 1. Initialize pipeline log variables
+  pipeline_name   <- "update_mlb_team_batting_overall_stats_gameday"
+  status          <- "FAILED"
+  step_reached    <- "STEP 1: Init"
+  rows_affected   <- 0
+  current_gameday <- as.Date(game_date)
+  current_season  <- as.numeric(substr(current_gameday, 1, 4))
+  target_table    <- "mlb_team_batting_overall_stats_gameday"
   
+  on.exit({
+    log_pipeline_status(
+      pipeline_name = pipeline_name,
+      run_date      = current_gameday,
+      status        = status,
+      step_reached  = step_reached,
+      rows_affected = rows_affected
+    )
+  }, add = TRUE)
+  
+  print(paste0("Processing ", current_gameday))
+  
+  # 2. Check upstream pipelines
+  step_reached <- "STEP 2: Checking Required Pipelines"
+  required_pipelines <- c(
+    "update_active_mlb_batter_statsapi_counts",
+    "update_active_mlb_batter_statcast_counts",
+    "update_mlb_batting_rosters_gameday"
+  )
+  check_upstream_pipeline(required_pipelines, run_date = current_gameday)
+  
+  # 3. Extract gameday rosters & MLB teams
+  step_reached <- "STEP 3: Extracting gameday rosters and MLB teams"
   if (is.null(mlb_batting_roster_gameday_df) || nrow(mlb_batting_roster_gameday_df) == 0) {
     mlb_batting_roster_gameday_df <- get_data_from_database("mlb_batting_rosters_gameday")
   }
   
   if (is.null(mlb_batting_roster_gameday_df) || nrow(mlb_batting_roster_gameday_df) == 0) {
     message("Skipping team batting overall stats update due to missing batting roster data.")
+    status <- "SKIPPED"
     return(invisible(NULL))
   }
   
-  # Extract teams
   if (is.null(mlb_teams) || !is.data.frame(mlb_teams) || nrow(mlb_teams) == 0) {
     mlb_teams <- tryCatch(
       mlb_teams(season = current_season, sport_ids = sports_id),
@@ -29,15 +58,16 @@ update_mlb_team_batting_overall_stats_gameday <- function(game_date = as.Date(fo
   
   if (is.null(mlb_teams) || !is.data.frame(mlb_teams) || nrow(mlb_teams) == 0) {
     message("Skipping team batting overall stats update due to missing mlb team data.")
+    status <- "SKIPPED"
     return(invisible(NULL))
   }
   
+  # 4. Pull & apply 5x / 3x / 2x decay across 3-year window per team
+  step_reached <- "STEP 4: Extracting and decaying multi-year batter counts"
   year_range <- seq(from = current_season, to = (current_season - 2))
   mlb_team_batting_stats_df_list <- list()
   
-  # For year loop
   for (year in year_range) {
-    
     statsapi_table <- paste0("batter_statsapi_counts_", year)
     statcast_table <- paste0("batter_statcast_counts_", year)
     
@@ -52,15 +82,13 @@ update_mlb_team_batting_overall_stats_gameday <- function(game_date = as.Date(fo
     
     mlb_team_year_df_list <- list()
     
-    # For team loop
     for (team in 1:nrow(mlb_teams)) {
-      
       mlb_team_id <- as.character(mlb_teams[team, 2])
       mlb_team_name <- as.character(mlb_teams[team, 3])
       mlb_team_abbv <- as.character(mlb_teams[team, 8])
       
       lineup_ids <- mlb_batting_roster_gameday_df %>%
-        filter(roster_date == game_date,
+        filter(roster_date == current_gameday,
                team_id == mlb_team_id) %>%
         pull(roster_lineup_ids)
       
@@ -83,24 +111,20 @@ update_mlb_team_batting_overall_stats_gameday <- function(game_date = as.Date(fo
       batter_identifier_df <- create_batter_identifier_df(filtered_batter_statsapi, filtered_batter_statcast)
       prepared_batter_stat_counts_df <- prepare_batter_stats_counts_df(filtered_batter_statsapi, filtered_batter_statcast)
       
-      max_year <- current_season
-      multiplier <- 5
-      
-      if (max_year - year == 2) {
-        multiplier <- 2
-      } else if (max_year - year == 1) {
-        multiplier <- 3
+      multiplier <- if (current_season - year == 2) {
+        2
+      } else if (current_season - year == 1) {
+        3
       } else {
-        multiplier <- 5
+        5
       }
       
-      prepared_batter_stat_counts_df <- process_batter_statcast_decay(prepared_batter_stat_counts_df, multiplier = multiplier)
+      prepared_batter_stat_counts_df <- process_batter_statcast_decay(
+        prepared_batter_stat_counts_df, multiplier = multiplier
+      )
       
       final_batter_stat_counts_df <- batter_identifier_df %>%
-        inner_join(
-          prepared_batter_stat_counts_df,
-          by = "xMLBAMID"
-        )
+        inner_join(prepared_batter_stat_counts_df, by = "xMLBAMID")
       
       mlb_team_year_df_list[[as.character(mlb_team_id)]] <- list(
         team_id = mlb_team_id,
@@ -116,24 +140,23 @@ update_mlb_team_batting_overall_stats_gameday <- function(game_date = as.Date(fo
   }
   
   if (length(mlb_team_batting_stats_df_list) == 0) {
-    message("No yearly batting data available for ", game_date, ". Skipping DB write.")
+    message("No yearly batting data available for ", current_gameday, ". Skipping DB write.")
+    status <- "SKIPPED"
     return(invisible(NULL))
   }
   
-  # Process team stats
+  # 5. Aggregate team-level batting stats
+  step_reached <- "STEP 5: Aggregating team overall batting stats"
   data_years <- names(mlb_team_batting_stats_df_list)
   mlb_team_batting_overall_stats_df_list <- list()
   
-  # Team loop
   for (team in 1:nrow(mlb_teams)) {
-    
     mlb_team_id <- as.character(mlb_teams[team, 2])
     mlb_team_name <- as.character(mlb_teams[team, 3])
     mlb_team_abbv <- as.character(mlb_teams[team, 8])
     
     team_batting_df_list <- list()
     
-    # Year loop
     for (year in data_years) {
       batting_df <- mlb_team_batting_stats_df_list[[year]][[mlb_team_id]][["roster_df"]]
       if (!is.null(batting_df) && nrow(batting_df) > 0) {
@@ -151,7 +174,7 @@ update_mlb_team_batting_overall_stats_gameday <- function(game_date = as.Date(fo
       mlb_team_name,
       mlb_team_id,
       mlb_team_abbv,
-      game_date,
+      current_gameday,
       complete_team_batting_df
     )
     
@@ -160,13 +183,14 @@ update_mlb_team_batting_overall_stats_gameday <- function(game_date = as.Date(fo
   
   complete_team_batting_overall_stats <- bind_rows(mlb_team_batting_overall_stats_df_list)
   
-  # Final check before writing to DB
   if (is.null(complete_team_batting_overall_stats) || nrow(complete_team_batting_overall_stats) == 0) {
-    message("No processed team batting stats generated for ", game_date, ". Skipping DB write.")
+    message("No processed team batting stats generated for ", current_gameday, ". Skipping DB write.")
+    status <- "SKIPPED"
     return(invisible(NULL))
   }
   
-  target_table <- "mlb_team_batting_overall_stats_gameday"
+  # 6. Delete existing rows for current_gameday and append updated snapshot
+  step_reached <- "STEP 6: Updating Database"
   con <- get_con()
   on.exit(try(dbDisconnect(con), silent = TRUE), add = TRUE)
   
@@ -175,13 +199,18 @@ update_mlb_team_batting_overall_stats_gameday <- function(game_date = as.Date(fo
     prepared_teams <- paste0("'", teams_to_update, "'", collapse = ",")
     delete_query <- sprintf(
       'DELETE FROM %s WHERE "game_date" = \'%s\' AND "team_id" IN (%s);',
-      target_table, game_date, prepared_teams
+      target_table, current_gameday, prepared_teams
     )
     rows_deleted <- dbExecute(con, delete_query)
-    message("Deleted ", rows_deleted, " existing team batting rows for ", game_date)
+    message("Deleted ", rows_deleted, " existing team batting rows for ", current_gameday)
   }
   
   write_df_to_sql_append(complete_team_batting_overall_stats, target_table)
   
-  print(paste0("Completed team overall batting stats for ", game_date))
+  # 7. Mark complete
+  step_reached  <- "STEP 7: Complete"
+  rows_affected <- nrow(complete_team_batting_overall_stats)
+  status        <- "SUCCESS"
+  
+  print(paste0("Completed team overall batting stats for ", current_gameday))
 }
